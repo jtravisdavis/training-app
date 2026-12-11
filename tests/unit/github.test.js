@@ -177,6 +177,18 @@ describe('sync', () => {
     expect(gh.read('sessions/2026-12.json')['2026-12-11-push']).toBeTruthy();
   });
 
+  it('counts a change as waiting the moment it is written, before the device has stored it', async () => {
+    const d = await device(gh);
+    await d.sync.connect('github_pat_good');
+    const stored = d.store.put('sessions/2026-12-11-push', { date: '2026-12-11' });
+    expect(d.sync.status.pending).toBe(0);
+    expect(d.sync.pending).toBe(1);
+    await stored;
+    expect(d.sync.status.pending).toBe(1);
+    expect((await d.sync.sync()).pending).toBe(0);
+    expect(d.sync.pending).toBe(0);
+  });
+
   it('retries once when the file changed on GitHub during the upload', async () => {
     const d = await device(gh);
     await d.sync.connect('github_pat_good');

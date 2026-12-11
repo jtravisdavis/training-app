@@ -346,6 +346,10 @@ export function createSync({
     get connected() {
       return !!cfg;
     },
+    /** Changes not yet uploaded, counted now. `status.pending` only catches up once the device has stored a change. */
+    get pending() {
+      return cfg ? pending() : 0;
+    },
     onStatus(cb) {
       statusSubs.add(cb);
       cb(status);
