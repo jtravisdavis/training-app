@@ -66,6 +66,33 @@ test('a set logged after connecting is uploaded when the app goes to the backgro
   ]);
 });
 
+test('a set logged just before leaving the app is still uploaded, even when the device stores it slowly', async ({
+  page,
+  gh,
+}) => {
+  // Make every write to the device take 300 ms, so the app goes to the background while one is in flight.
+  await page.addInitScript(() => {
+    const d = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete');
+    Object.defineProperty(IDBTransaction.prototype, 'oncomplete', {
+      get() {
+        return d.get.call(this);
+      },
+      set(fn) {
+        d.set.call(this, fn && ((e) => setTimeout(() => fn(e), 300)));
+      },
+    });
+  });
+  await connect(page);
+  await expect(page.locator('#sa-state')).toHaveText('Backed up');
+  await page.goto('/#today');
+  await logSet(page, 62.5, 5);
+  await background(page);
+  await expect.poll(() => gh.files.has('sessions/2026-12.json')).toBe(true);
+  expect(Object.values(gh.read('sessions/2026-12.json'))[0].items[0].sets).toMatchObject([
+    { kg: 62.5, reps: 5 },
+  ]);
+});
+
 test('offline: the set stays on the device and uploads once back online', async ({ page, gh }) => {
   await connect(page);
   await expect(page.locator('#sa-state')).toHaveText('Backed up');

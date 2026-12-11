@@ -131,7 +131,8 @@ function wireSync(sync, hooks) {
   addEventListener('online', () => sync.connected && sync.sync());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') pull();
-    else if (sync.connected && sync.status.pending) sync.sync();
+    // Count what is waiting now: a set logged a moment ago may not be in `status` yet.
+    else if (sync.pending) sync.sync();
   });
 }
 
