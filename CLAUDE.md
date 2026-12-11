@@ -4,6 +4,9 @@ Personal training log, one owner, used on a phone in the gym. Read README.md for
 
 - `npm run check` must pass before a change is pushed: lint, Vitest, build, Playwright against the build.
 - Browser tests run against `dist/`. Rebuild (`npm run build`) after changing `src/` or `index.html`.
+- The owner's standing rule is "test on phone always". Browser tests run three times: `desktop`, `android`
+  (Pixel 7, Chrome) and `iphone` (iPhone 15, WebKit). WebKit runs on CI, so a change is not ready until CI is
+  green. None of this is a real phone: say so, and give the owner the short on-phone check for what changed.
 - The same code runs inside Claude (hosted) and on its own (standalone). Anything that only makes sense
   standalone goes in `src/standalone.js` or `src/platform/`, behind `standalone` from `src/platform/index.js`.
   `tests/e2e/hosted.spec.js` guards the hosted path.

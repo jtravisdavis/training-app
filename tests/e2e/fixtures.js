@@ -6,11 +6,17 @@ export { expect };
 /** A Friday. The default plan has a lifting day on it. */
 export const TODAY = '2026-12-11';
 
+// WebKit writes a console line for every request that fails, and Playwright reports that line as a page error
+// (named up to the first colon). A call to the stand-in GitHub that a test cut off is not an error in the app.
+const cutOff = (e) =>
+  e.name === 'Fetch API cannot load https' &&
+  /^\/api\.github\.com\/.* due to access control checks\.$/.test(e.message);
+
 export const test = base.extend({
   // Every test runs on the same day, fails on any page error, and never reaches the real GitHub.
   page: async ({ page }, use) => {
     const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('pageerror', (e) => cutOff(e) || errors.push(e.message));
     await page.clock.setFixedTime(new Date(TODAY + 'T10:00:00Z'));
     await use(page);
     expect(errors, 'page errors').toEqual([]);
