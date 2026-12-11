@@ -1,0 +1,75 @@
+import { test as base, expect } from '@playwright/test';
+import { createFakeGithub } from '../helpers/fake-github.js';
+
+export { expect };
+
+/** A Friday. The default plan has a lifting day on it. */
+export const TODAY = '2026-12-11';
+
+export const test = base.extend({
+  // Every test runs on the same day, fails on any page error, and never reaches the real GitHub.
+  page: async ({ page }, use) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.clock.setFixedTime(new Date(TODAY + 'T10:00:00Z'));
+    await use(page);
+    expect(errors, 'page errors').toEqual([]);
+  },
+  gh: async ({ context }, use) => {
+    const gh = createFakeGithub();
+    await context.route('https://api.github.com/**', async (route) => {
+      const req = route.request();
+      const r = gh.handle({
+        method: req.method(),
+        url: req.url(),
+        headers: req.headers(),
+        body: req.postData() || undefined,
+      });
+      if (!r) return route.abort('internetdisconnected');
+      await route.fulfill({
+        status: r.status,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify(r.body),
+      });
+    });
+    await use(gh);
+  },
+});
+
+const card = (page, i = 0) => page.locator(`#v-today .ex[data-i="${i}"]`);
+
+/** Log one set on today's first exercise (or exercise `i`). */
+export async function logSet(page, kg, reps, i = 0) {
+  const c = card(page, i);
+  await c.locator('[data-f=kg]').fill(String(kg));
+  await c.locator('[data-f=reps]').fill(String(reps));
+  await c.locator('[data-act=log]').click();
+}
+
+export const setsOf = (page, i = 0) => card(page, i).locator('ol.sets li');
+
+export async function connect(page, token = 'github_pat_good') {
+  await page.goto('/#plan');
+  await page.locator('#sa-token').fill(token);
+  await page.locator('#sa-connect').click();
+}
+
+/** Simulate the app going to the background, which pushes anything waiting. */
+export const background = (page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+export const session = (id, sets, extra = {}) => ({
+  [id]: {
+    _m: 1,
+    date: id.slice(0, 10),
+    day: 'Pull',
+    gym: 'Steel',
+    kit: 'Gym',
+    items: [{ ex: 'T-bar row', plan: { sets: 2, r: '6-10' }, sets }],
+    ...extra,
+  },
+});
