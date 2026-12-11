@@ -60,7 +60,10 @@ npm run dev          # http://localhost:5173
 npm run check        # lint, unit tests, build, browser tests
 ```
 
-Browser tests need the build (`npm run build`) and Chromium (`npx playwright install chromium`).
+Browser tests need the build (`npm run build`) and Chromium (`npx playwright install chromium`). Each test
+runs as a desktop browser and as an Android phone (Pixel 7, Chrome). CI also runs them as an iPhone (iPhone 15,
+WebKit, the engine behind Safari); to do that locally, install WebKit (`npx playwright install webkit`) and set
+`WEBKIT=1`. These are emulated phones, not real ones.
 
 ## Deploy
 
