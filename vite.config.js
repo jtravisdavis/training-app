@@ -39,7 +39,10 @@ function serviceWorker() {
         "form-action 'none'",
         "object-src 'none'",
       ].join('; ');
-      return html.replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`);
+      return html.replace(
+        '<meta charset="utf-8" />',
+        `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`,
+      );
     },
     closeBundle() {
       const hash = createHash('sha256');
