@@ -1,4 +1,4 @@
-# Training
+# Tập Gì
 
 A personal strength training log that installs to the home screen and works with no connection.
 

@@ -9,8 +9,9 @@ const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', min
 const TOKEN_URL =
   'https://github.com/settings/personal-access-tokens/new?' +
   new URLSearchParams({
-    name: 'Training app',
-    description: 'Lets the Training app read and write the private training-data repository.',
+    // Kept to plain letters: GitHub's token form is not known to accept accented names.
+    name: 'Tap Gi',
+    description: 'Lets the Tap Gi app read and write the private training-data repository.',
     expires_in: '366',
     contents: 'write',
   });
