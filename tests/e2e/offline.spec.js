@@ -36,6 +36,12 @@ test('ships a valid install manifest and icons', async ({ page, request }) => {
   const href = await page.locator('link[rel=manifest]').getAttribute('href');
   const manifest = await (await request.get(new URL(href, page.url()).href)).json();
   expect(manifest.display).toBe('standalone');
+  // The name has Vietnamese accents: it must reach the home screen intact, not as mangled bytes.
+  expect(manifest).toMatchObject({ name: 'Tập Gì', short_name: 'Tập Gì' });
+  await expect(page).toHaveTitle('Tập Gì');
+  expect(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content')).toBe(
+    'Tập Gì',
+  );
   expect(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable')).toBe(true);
   for (const icon of manifest.icons) {
     const r = await request.get(new URL(icon.src, new URL(href, page.url())).href);

@@ -1,6 +1,6 @@
 {
-  "name": "Training",
-  "short_name": "Training",
+  "name": "Tập Gì",
+  "short_name": "Tập Gì",
   "description": "Strength training log: fixed weekly plan, set logging, progression cues, weekly sets per muscle.",
   "id": "./",
   "start_url": "./",
