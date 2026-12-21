@@ -26,7 +26,7 @@ for (const [name, width, height] of SIZES) {
     const small = await page.evaluate(() =>
       [
         ...document.querySelectorAll(
-          '#sa-sync button, #sa-sync input, #sa-ai button, #sa-ai input, #sa-app button, #b-restore button',
+          '#sa-sync button, #sa-sync input, #sa-sync a, #sa-ai button, #sa-ai input, #sa-ai a, #sa-app button, #b-restore button',
         ),
       ]
         .filter((el) => el.offsetParent)
