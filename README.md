@@ -24,8 +24,9 @@ rest timer, and an optional coach.
 ```
 index.html            page markup
 src/app.js            the screens: Today, Week, Progress, Coach, Plan
+src/body.js           the Body screen: weight, trend, body-fat estimate, weeks, scans (standalone only)
 src/standalone.js     backup card, coach key, install and update prompts (standalone only)
-src/domain/           pure logic: dates, exercise library, set parsing, spoken sets
+src/domain/           pure logic: dates, exercise library, set parsing, spoken sets, body maths
 src/platform/         what the app needs from its surroundings
   index.js              picks Claude's services or the browser ones
   store.js              IndexedDB document store with the same small API as the hosted database
@@ -41,9 +42,13 @@ tests/e2e             Playwright, against the production build with GitHub and A
 
 ```
 sessions/2026-12.json   every session of that month, keyed by session id
-config.json             plan, phase, settings, VO2 readings
+config.json             plan, phase, settings, VO2 readings; `body` targets and the `checkin` adjustment
 setups.json             machine setup notes per gym and exercise
 reviews.json            saved weekly coach reviews
+days/2026-12.json       the body log typed on the phone: weight, steps, sleep, waist, notes, keyed by date
+intake/2026-12.json     daily food totals, written by the food-log sync, read-only in the app
+inbody/2026-12.json     body scans added from outside the app, read-only in the app
+dexa.json               DEXA scans, the anchor for the body-fat estimate
 history.json            read-only older history (optional)
 ```
 
@@ -51,6 +56,10 @@ Each document carries `_m`, the time it last changed in the app. Sync pulls file
 merges document by document (an unsent change on the device wins over an older copy, a newer copy on
 GitHub wins over the device), then pushes files with local changes. Files can be corrected by hand in the
 repository and the app picks the change up.
+
+Each body file has one writer, so two writers never change the same document: the phone writes `days`,
+`dexa` and the `body` targets; the food-log sync writes `intake`; scans and the weekly check-in are
+written from outside the app.
 
 ## Run it
 

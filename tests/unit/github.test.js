@@ -39,6 +39,20 @@ describe('data repository layout', () => {
     expect(collectionOf('history.json')).toBeNull();
     expect(collectionOf('README.md')).toBeNull();
   });
+  it('keeps the body log by month, next to the sessions', () => {
+    expect(fileFor('days/2026-12-11')).toBe('days/2026-12.json');
+    expect(fileFor('intake/2026-12-11')).toBe('intake/2026-12.json');
+    expect(fileFor('inbody/2027-01-02')).toBe('inbody/2027-01.json');
+    expect(fileFor('dexa/2026-12-05')).toBe('dexa.json');
+    expect(fileFor('config/body')).toBe('config.json');
+    expect(collectionOf('days/2026-12.json')).toBe('days');
+    expect(collectionOf('intake/2026-12.json')).toBe('intake');
+    expect(collectionOf('inbody/2027-01.json')).toBe('inbody');
+    expect(collectionOf('dexa.json')).toBe('dexa');
+    // A folder the app does not know is left alone.
+    expect(collectionOf('archive/2026-12.json')).toBeNull();
+    expect(collectionOf('photos/2026-12.json')).toBeNull();
+  });
 
   it('writes stable JSON and reads it back', () => {
     const recs = [

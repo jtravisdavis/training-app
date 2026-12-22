@@ -21,8 +21,8 @@
   </head>
   <body>
     <nav class="tabs" aria-label="Sections">
-      <a href="#today">Today</a><a href="#week">Week</a><a href="#progress">Progress</a
-      ><a href="#coach">Coach</a><a href="#plan">Plan</a>
+      <a href="#today">Today</a><a href="#week">Week</a><a href="#body" id="tab-body" hidden>Body</a
+      ><a href="#progress">Progress</a><a href="#coach">Coach</a><a href="#plan">Plan</a>
     </nav>
     <div class="wrap">
       <div class="banner" id="banner"></div>
@@ -154,6 +154,116 @@
             </p>
           </div>
         </div>
+      </section>
+
+      <section class="view" id="v-body">
+        <header>
+          <h1>Body</h1>
+          <span class="small" id="bd-phase"></span>
+        </header>
+        <div class="dnav">
+          <button type="button" id="bd-prev" aria-label="Previous day">‹</button
+          ><input type="date" id="bd-date" aria-label="Day to view or edit" /><button
+            type="button"
+            id="bd-next"
+            aria-label="Next day"
+          >
+            ›
+          </button>
+        </div>
+        <div class="bhero" id="bd-hero" aria-label="Summary"></div>
+        <div class="card bck" id="bd-ck" hidden></div>
+        <div class="bflags" id="bd-flags"></div>
+        <div class="cols">
+          <div class="pc">
+            <div class="card">
+              <h2>Weight, last 8 weeks</h2>
+              <div class="fig" id="bd-fig" style="height: 220px">
+                <svg id="bd-chart" role="img" aria-label="Daily weight and 7-day average"></svg>
+              </div>
+              <p class="small" style="margin: 8px 0 0">
+                Dots are morning weights. The line is the 7-day average. The dashed red line marks the last
+                DEXA.
+              </p>
+            </div>
+            <div class="card">
+              <h2 id="bd-logt">Log today</h2>
+              <form id="bd-f" autocomplete="off">
+                <div class="bfields">
+                  <label>Weight kg<input name="w" inputmode="decimal" /></label>
+                  <label>Steps<input name="steps" inputmode="numeric" /></label>
+                  <label>Sleep h<input name="sleep" inputmode="decimal" /></label>
+                  <label>Waist cm<input name="waist" inputmode="decimal" placeholder="weekly" /></label>
+                </div>
+                <p class="small" id="bd-scan" style="margin: 8px 0 0" hidden></p>
+                <details style="margin-top: 6px">
+                  <summary>Cardio, travel, notes</summary>
+                  <div class="bfields">
+                    <label>Cardio min<input name="cardio" inputmode="numeric" /></label>
+                  </div>
+                  <label class="bcheck"
+                    ><input type="checkbox" name="travel" /> Travel day (maintenance)</label
+                  >
+                  <label style="margin-top: 10px"
+                    >Notes: salt, carbs, sauna, alcohol, sick<textarea name="note" rows="2"></textarea>
+                  </label>
+                </details>
+                <div class="bsave">
+                  <button class="primary" type="submit" id="bd-save">Save day</button
+                  ><span class="small" id="bd-msg" role="status"></span>
+                </div>
+              </form>
+              <div class="bfood" id="bd-food"></div>
+            </div>
+          </div>
+          <div class="pc">
+            <div class="card">
+              <h2>Weeks</h2>
+              <div class="scroll"><table id="bd-weeks"></table></div>
+              <p class="small" style="margin: 8px 0 0">
+                Monday to Sunday. Averages need 3 weigh-ins. Energy use needs 14 logged food days in 3 weeks.
+              </p>
+            </div>
+            <div class="card">
+              <h2>Scans</h2>
+              <h3 class="bh3">DEXA</h3>
+              <ul class="hist" id="bd-dexa"></ul>
+              <details>
+                <summary>Add a DEXA</summary>
+                <form id="bd-df" class="bfields" autocomplete="off">
+                  <label>Date<input name="date" type="date" /></label>
+                  <label>Weight kg<input name="w" inputmode="decimal" /></label>
+                  <label>Fat kg<input name="fat" inputmode="decimal" /></label>
+                  <label>Fat-free kg<input name="ffm" inputmode="decimal" /></label>
+                  <button type="submit" style="grid-column: 1/-1">Add DEXA</button>
+                  <span class="small" id="bd-dmsg" role="status" style="grid-column: 1/-1"></span>
+                </form>
+              </details>
+              <h3 class="bh3">InBody</h3>
+              <ul class="hist" id="bd-inb"></ul>
+              <button type="button" class="link" id="bd-inbmore" hidden>Show all scans</button>
+            </div>
+            <div class="card">
+              <details id="bd-tg">
+                <summary>Targets</summary>
+                <form id="bd-cf" class="bfields" autocomplete="off">
+                  <label>kcal a day<input name="kcal" inputmode="numeric" /></label>
+                  <label>Protein g<input name="protein" inputmode="numeric" /></label>
+                  <label>Steps<input name="steps" inputmode="numeric" /></label>
+                  <label>Checkpoint kg<input name="checkpointKg" inputmode="decimal" /></label>
+                  <label>Fat-free goal kg<input name="goalFfm" inputmode="decimal" /></label>
+                  <button class="primary" type="submit" style="grid-column: 1/-1">Save targets</button>
+                  <span class="small" id="bd-cmsg" role="status" style="grid-column: 1/-1"></span>
+                </form>
+                <p class="small" id="bd-padj" style="margin: 10px 0 0"></p>
+              </details>
+            </div>
+          </div>
+        </div>
+        <p class="small" style="margin: 14px 0 0">
+          Estimates use the Anchor and Drift method: the last DEXA plus a fat and lean split of the weight
+          change since. The range widens as weight moves away from the scan.
+        </p>
       </section>
 
       <section class="view" id="v-progress">
