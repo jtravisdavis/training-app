@@ -10,6 +10,8 @@ Personal training log, one owner, used on a phone in the gym. Read README.md for
 - The same code runs inside Claude (hosted) and on its own (standalone). Anything that only makes sense
   standalone goes in `src/standalone.js` or `src/platform/`, behind `standalone` from `src/platform/index.js`.
   `tests/e2e/hosted.spec.js` guards the hosted path.
+- The Body tab (`src/body.js`, maths in `src/domain/body.js`) is standalone only: its tab stays hidden and
+  `#body` opens Today inside Claude. Personal targets have no default in code; they come from `config/body`.
 - No personal data in this repository: no body weight, scans, dates of medical tests, names or locations,
   in code, tests or fixtures. Training data lives only in the private data repository.
 - Never weaken the merge rules in `src/platform/github.js` without a unit test for the case: a lost set

@@ -7,7 +7,7 @@ const SIZES = [
   ['tablet', 768, 1024],
   ['laptop', 1280, 800],
 ];
-const TABS = ['today', 'week', 'progress', 'coach', 'plan'];
+const TABS = ['today', 'week', 'body', 'progress', 'coach', 'plan'];
 
 for (const [name, width, height] of SIZES) {
   test(`fits a ${name} (${width}×${height}) with nothing off screen`, async ({ page }) => {

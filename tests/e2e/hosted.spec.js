@@ -41,5 +41,11 @@ test('hosted inside Claude: uses the host database and hides the standalone scre
   for (const id of ['#sa-sync', '#sa-ai', '#sa-app']) await expect(page.locator(id)).toBeHidden();
   await page.goto('/#week');
   await expect(page.locator('#b-restore')).toBeHidden();
+  // The Body tab keeps data the hosted app has no place for: no tab, and its address opens Today.
+  await expect(page.locator('#tab-body')).toBeHidden();
+  await expect(page.locator('nav.tabs a:visible')).toHaveCount(5);
+  await page.goto('/#body');
+  await expect(page.locator('#v-today')).toBeVisible();
+  await expect(page.locator('#v-body')).toBeHidden();
   expect(await page.evaluate(() => indexedDB.databases().then((d) => d.length))).toBe(0);
 });

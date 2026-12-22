@@ -1,5 +1,6 @@
 import { use, loadHistory, standalone } from './platform/index.js';
 import { initStandalone, syncLine } from './standalone.js';
+import { renderBody, startBody, bodyBackup, restoreBody } from './body.js';
 import { esc, pad, ymd, pd, add, monday, short, fmt, num, mean, slug, e1, LB } from './domain/util.js';
 import { MUS, LIB, info, DEF_TPL, KITS, MIN, GYMS, ANCH, BANDS, WD } from './domain/library.js';
 import {
@@ -1458,6 +1459,7 @@ async function backup(kind) {
         setups,
         vo2,
         reviews,
+        ...(standalone ? { body: bodyBackup() } : {}),
       },
       null,
       1,
@@ -1484,13 +1486,15 @@ function readBackup(text) {
       (x) =>
         x && typeof x.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(x.date || '') && Array.isArray(x.items),
     );
-  if (!list.length && !j.config && !j.setups) throw new Error('empty');
+  const body = j.body && typeof j.body === 'object' ? j.body : null;
+  if (!list.length && !j.config && !j.setups && !body) throw new Error('empty');
   return {
     sessions: list,
     setups: j.setups && typeof j.setups === 'object' ? j.setups : {},
     config: j.config && typeof j.config === 'object' ? j.config : null,
     vo2: Array.isArray(j.vo2) ? j.vo2 : null,
     reviews: j.reviews && typeof j.reviews === 'object' ? j.reviews : {},
+    body,
   };
 }
 $('#b-rest').addEventListener('click', () => $('#b-restf').click());
@@ -1516,6 +1520,7 @@ $('#b-restf').addEventListener('change', async (e) => {
       ? ` from ${short(d[0])} ${d[0].slice(0, 4)} to ${short(d.at(-1))} ${d.at(-1).slice(0, 4)}`
       : '') +
     (restoreData.config ? ', plus the plan and settings' : '') +
+    (restoreData.body && standalone ? ', plus the body log' : '') +
     '. ' +
     (clash ? `${clash} of them replace a session already here. ` : '') +
     'Sessions that are only on this device stay.';
@@ -1542,7 +1547,8 @@ $('#b-restgo').addEventListener('click', async () => {
     for (const [k, v] of Object.entries(r.reviews)) await db.collection('reviews').doc(k).set(v);
     if (r.config) await db.doc('config/main').set(r.config);
     if (r.vo2) await db.doc('config/vo2').set({ list: r.vo2, t: Date.now() });
-    m.textContent = `Restored ${r.sessions.length} sessions.`;
+    const nb = r.body && standalone ? await restoreBody(db, r.body) : 0;
+    m.textContent = `Restored ${r.sessions.length} sessions` + (nb ? ` and ${nb} body log entries.` : '.');
   } catch (err) {
     m.textContent = 'Restore stopped part way (' + (err?.message || 'error') + '). Run it again.';
   }
@@ -1689,6 +1695,11 @@ function chart(svg, lines, from) {
       .join('');
   });
   svg.innerHTML = g;
+}
+// Two anchor lifts down more than 5% against the prior four weeks: the sign that a cut is costing muscle.
+function leanLoss() {
+  const cs = ANCH.map((a) => chg(series(a, anchGym))).filter((c) => c.p != null);
+  return cs.length >= 2 && cs.filter((c) => c.p < -5).length >= 2;
 }
 function renderProgress() {
   renderCardio();
@@ -2601,9 +2612,11 @@ use('tts')
   });
 
 // ---------- routing and data ----------
-const VIEWS = ['today', 'week', 'progress', 'coach', 'plan'];
+// The Body tab holds data that only the standalone app keeps, so inside Claude its address falls back to Today.
+const VIEWS = ['today', 'week', 'body', 'progress', 'coach', 'plan'];
 function route() {
-  view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+  const h = location.hash.slice(1);
+  view = VIEWS.includes(h) && (h !== 'body' || standalone) ? h : 'today';
   for (const v of VIEWS) $('#v-' + v).classList.toggle('on', v === view);
   document.querySelectorAll('nav.tabs a').forEach((a) => {
     if (a.getAttribute('href') === '#' + view) a.setAttribute('aria-current', 'page');
@@ -2615,6 +2628,7 @@ function render() {
   try {
     if (view === 'today') renderToday();
     else if (view === 'week') renderWeek();
+    else if (view === 'body') renderBody();
     else if (view === 'progress') renderProgress();
     else if (view === 'coach') renderCoach();
     else renderPlan();
@@ -2673,6 +2687,19 @@ loadHistory()
     clearTimeout(timer);
     banner('Data connection lost (' + (e?.code || 'error') + '). Reload to reconnect.');
   };
+  if (standalone)
+    startBody(db, {
+      today,
+      phase: () => ({ phase: cfg.phase, name: cfg.name }),
+      travelOn,
+      leanLoss,
+      belowFloor(m) {
+        const n = weekCount(m);
+        return n < 2 ? n : null;
+      },
+      isOn: () => view === 'body',
+      fail,
+    });
   db.collection('sessions').onSnapshot((s) => {
     const o = {};
     for (const d of s.docs) o[d.id] = { id: d.id, ...d.data() };

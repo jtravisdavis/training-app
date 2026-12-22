@@ -6,6 +6,10 @@
 //   setups.json             machine setup notes per gym and exercise
 //   reviews.json            saved weekly coach reviews
 //   history.json            read-only history imported from TrainHeroic
+//   days/2026-12.json       body log typed in the app, one entry per date
+//   intake/2026-12.json     daily food totals, written by the food-log sync, read-only here
+//   inbody/2026-12.json     body composition scans, one per date
+//   dexa.json               DEXA scans, one per date
 //
 // Each document carries `_m`, the time it last changed in the app (ms). A sync first pulls any file whose
 // content changed on GitHub and merges it document by document, then pushes the files that hold local
@@ -17,20 +21,24 @@ const CFG_KEY = 'tl-gh';
 const SHAS_KEY = 'gh-shas';
 export const HISTORY_FILE = 'history.json';
 
+/** Collections kept one file per month, because they grow by a document or more a day. */
+const MONTHLY = ['sessions', 'days', 'intake', 'inbody'];
+
 /** Data-repository file that stores the document at `path` ("collection/id"). */
 export function fileFor(path) {
   const i = path.indexOf('/');
   const col = path.slice(0, i);
   const id = path.slice(i + 1);
-  if (col === 'sessions')
-    return /^\d{4}-\d{2}/.test(id) ? `sessions/${id.slice(0, 7)}.json` : 'sessions/other.json';
+  if (MONTHLY.includes(col))
+    return /^\d{4}-\d{2}/.test(id) ? `${col}/${id.slice(0, 7)}.json` : `${col}/other.json`;
   return `${col}.json`;
 }
 
 /** Collection that a data file belongs to, or null if the app does not own that file. */
 export function collectionOf(file) {
-  if (/^sessions\/[^/]+\.json$/.test(file)) return 'sessions';
-  const m = /^(config|setups|reviews)\.json$/.exec(file);
+  const monthly = /^([a-z]+)\/[^/]+\.json$/.exec(file);
+  if (monthly) return MONTHLY.includes(monthly[1]) ? monthly[1] : null;
+  const m = /^(config|setups|reviews|dexa)\.json$/.exec(file);
   return m ? m[1] : null;
 }
 
