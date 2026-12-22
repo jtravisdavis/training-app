@@ -4,6 +4,10 @@
 // by a fixed share `p` (the lean share), so the estimate drifts with the scale between scans. The range
 // widens the further the weight is from the scan.
 //
+// The change is measured like for like: this 7-day average against the 7-day average of the week that
+// ended on the scan day. A scan-day weight is one reading, and against an average it counts a light or
+// heavy morning as tissue.
+//
 // All inputs are passed in. Nothing here reads the clock, the screen or storage.
 import { add, mean, monday, LB } from './util.js';
 
@@ -78,14 +82,35 @@ export function createBody({
     const a = dexa.filter((x) => x.date <= date);
     return a.length ? a[a.length - 1] : dexa[0] || null;
   }
+  /**
+   * The weight a scan's change is measured from: the average of the weigh-ins in the seven days ending on
+   * the scan day, so an average is set against an average. With fewer than three weigh-ins that week
+   * there is no average, and the scan's own weight stands.
+   */
+  function base(a) {
+    const v = vals(add(a.date, -6), a.date, 'w');
+    return v.length >= 3 ? mean(v) : a.w;
+  }
   function est(w, date) {
     const a = anchor(date);
     if (!a || w == null) return null;
     const p = (phase === 'Bulk' ? c.pBulk : c.pCut) + Math.max(-0.15, Math.min(0.15, Number(pAdj) || 0));
-    const dW = w - a.w;
+    const w0 = base(a);
+    const dW = w - w0;
     const fat = a.fat + (1 - p) * dW;
     const ffm = a.ffm + p * dW;
-    return { fat, ffm, pf: fat / w, pm: Math.sqrt(c.precision ** 2 + (0.15 * dW) ** 2), dW, p, a };
+    // The share is of the weight on the scan's own scale (scan weight plus the change), so with no
+    // change the estimate is the scan itself.
+    return {
+      fat,
+      ffm,
+      pf: fat / (a.w + dW),
+      pm: Math.sqrt(c.precision ** 2 + (0.15 * dW) ** 2),
+      dW,
+      p,
+      a,
+      w0,
+    };
   }
   /** Energy use from 3 weeks of intake and weight change; needs 14 logged food days. */
   function tdee(end) {
@@ -173,13 +198,14 @@ export function createBody({
     }
     return rows;
   }
-  /** Progress from the anchor scan's weight to the checkpoint weight, or null when none is set. */
+  /** Progress from the scan week's weight (see `base`) to the checkpoint weight, or null when none is set. */
   function checkpoint(date) {
     const ck = c.checkpointKg;
     if (!isNum(ck) || phase !== 'Cut') return null;
     const w = avgW(date);
     if (w == null) return { ck, w: null, left: null, weeks: null, pct: 0 };
-    const start = anchor(date)?.w ?? null;
+    const a = anchor(date);
+    const start = a ? base(a) : null;
     const left = w - ck;
     const w0 = avgW(add(date, -7));
     const perWeek = w0 != null ? w0 - w : null;
@@ -209,5 +235,20 @@ export function createBody({
     }
     return { start, span, pts, line };
   }
-  return { cfg: c, weight, vals, avgW, anchor, est, tdee, rate, rateOk, flags, weeks, checkpoint, trend };
+  return {
+    cfg: c,
+    weight,
+    vals,
+    avgW,
+    anchor,
+    base,
+    est,
+    tdee,
+    rate,
+    rateOk,
+    flags,
+    weeks,
+    checkpoint,
+    trend,
+  };
 }

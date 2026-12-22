@@ -69,6 +69,41 @@ describe('Anchor and Drift estimate', () => {
     expect(createBody({ dexa: [scan], pAdj: -0.5 }).est(90, END).p).toBeCloseTo(0.1, 6);
     expect(createBody({ dexa: [scan], phase: 'Bulk' }).est(93, END).p).toBe(BODY_DEF.pBulk);
   });
+  it('measures the change from the 7-day average of the week that ended on the scan day', () => {
+    // The scan morning was a light one: the week averaged 92.8 kg, the scan read 92.
+    const week = {};
+    for (const [i, w] of [93.4, 93.1, 92.9, 92.6, 92.0].entries()) week[add(scan.date, i - 4)] = { w };
+    const b = createBody({ days: week, dexa: [scan] });
+    expect(b.base(scan)).toBeCloseTo(92.8, 6);
+    // Back at that week's average nothing has changed, so the estimate is the scan itself.
+    const same = b.est(92.8, END);
+    expect(same.dW).toBeCloseTo(0, 6);
+    expect(same.fat).toBeCloseTo(23, 6);
+    expect(same.ffm).toBeCloseTo(69, 6);
+    expect(same.pf).toBeCloseTo(23 / 92, 6);
+    expect(same.w0).toBeCloseTo(92.8, 6);
+    // Two kilos under that average is two kilos of change, not the 1.2 the scan-day weight would give.
+    const down = b.est(90.8, END);
+    expect(down.dW).toBeCloseTo(-2, 6);
+    expect(down.fat).toBeCloseTo(23 - 0.75 * 2, 6);
+    expect(down.ffm).toBeCloseTo(69 - 0.25 * 2, 6);
+    expect(down.pf).toBeCloseTo(21.5 / 90, 6);
+  });
+  it('falls back to the scan weight when that week has fewer than three weigh-ins', () => {
+    const two = { [scan.date]: { w: 92.4 }, [add(scan.date, -2)]: { w: 93.2 } };
+    const b = createBody({ days: two, dexa: [scan] });
+    expect(b.base(scan)).toBe(92);
+    expect(b.est(90, END).dW).toBeCloseTo(-2, 6);
+    // Weigh-ins after the scan day never move the starting point.
+    const after = { ...two, [add(scan.date, 1)]: { w: 95 }, [add(scan.date, 2)]: { w: 95 } };
+    expect(createBody({ days: after, dexa: [scan] }).base(scan)).toBe(92);
+  });
+  it('counts a morning scan in the scan week like any other weigh-in', () => {
+    const inbody = {};
+    for (const [i, w] of [93, 92.8, 92.6].entries()) inbody[add(scan.date, i - 3)] = { w, am: true };
+    inbody[add(scan.date, -5)] = { w: 99, am: false }; // an afternoon scan is not a morning weight
+    expect(createBody({ inbody, dexa: [scan] }).base(scan)).toBeCloseTo(92.8, 6);
+  });
   it('hangs on the latest scan on or before the day', () => {
     const later = { date: '2026-03-20', w: 90.5, fat: 21.8, ffm: 68.7 };
     const b = createBody({ dexa: [scan, later] });
@@ -131,7 +166,7 @@ describe('weeks table and checkpoint', () => {
     expect(rows[0].r).toBeCloseTo(-0.5 / rows[1].w, 6);
     expect(rows[2].w).toBeNull(); // fewer than three weigh-ins
   });
-  it('measures the checkpoint from the scan weight and estimates the weeks left', () => {
+  it('measures the checkpoint from the scan week and estimates the weeks left', () => {
     const b = createBody({ days: falling(90, 0.5 / 7), dexa: [scan], cfg: { checkpointKg: 88 } });
     const ck = b.checkpoint(END);
     expect(ck.left).toBeCloseTo(b.avgW(END) - 88, 6);
@@ -141,6 +176,11 @@ describe('weeks table and checkpoint', () => {
       createBody({ days: falling(87, 0.5 / 7), dexa: [scan], cfg: { checkpointKg: 88 } }).checkpoint(END).pct,
     ).toBe(1);
     expect(createBody({ days: falling(90, 0.5 / 7) }).checkpoint(END)).toBeNull();
+    // With weigh-ins in the scan week the bar starts from that week's average, not the scan-day weight.
+    const days = falling(90, 0.5 / 7);
+    for (const i of [0, 1, 2]) days[add(scan.date, -i)] = { w: 93 };
+    const wk = createBody({ days, dexa: [scan], cfg: { checkpointKg: 88 } });
+    expect(wk.checkpoint(END).pct).toBeCloseTo((93 - wk.avgW(END)) / 5, 6);
   });
   it('gives the chart daily dots and the running average', () => {
     const t = createBody({ days: falling(90, 0.5 / 7, 10) }).trend(END, 56);
