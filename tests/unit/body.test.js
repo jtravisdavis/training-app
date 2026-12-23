@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createBody, BODY_DEF } from '../../src/domain/body.js';
+import { createBody, isProblem, BODY_DEF } from '../../src/domain/body.js';
 import { add } from '../../src/domain/util.js';
 
 // Made-up numbers throughout: a 90 kg person losing 0.5 kg a week.
@@ -40,12 +40,26 @@ describe('weekly average and rate', () => {
     });
     expect(three.avgW(END)).toBeCloseTo(90.2, 5);
   });
-  it('reports the change against the average a week earlier', () => {
+  it('reads the rate off the trend of the last 21 days', () => {
     const b = createBody({ days: falling(90, 0.5 / 7) });
-    // Each 7-day average sits 0.5 kg under the one before it.
-    expect(b.avgW(END) - b.avgW(add(END, -7))).toBeCloseTo(-0.5, 5);
-    expect(b.rate(END)).toBeCloseTo(-0.5 / b.avgW(add(END, -7)), 6);
+    // Half a kilo a week, on an average weight of 90 kg plus ten days' worth.
+    expect(b.perWeek(END)).toBeCloseTo(-0.5, 6);
+    expect(b.rate(END)).toBeCloseTo(-0.5 / (90 + (10 * 0.5) / 7), 6);
     expect(b.rateOk(b.rate(END))).toBe(true);
+  });
+  it('is not thrown by one heavy morning or by missing days', () => {
+    const days = falling(90, 0.5 / 7);
+    days[END].w += 1.2; // salt, travel, a late dinner
+    for (const i of [2, 3, 5, 8, 11, 12, 16]) delete days[add(END, -i)];
+    expect(createBody({ days }).perWeek(END)).toBeCloseTo(-0.4, 0);
+    expect(createBody({ days }).flags(END)).toEqual([]);
+  });
+  it('needs weigh-ins two weeks apart, and three of them in the last 14 days', () => {
+    expect(createBody({ days: falling(90, 0.5 / 7, 13) }).perWeek(END)).toBeNull();
+    expect(createBody({ days: falling(90, 0.5 / 7, 14) }).perWeek(END)).not.toBeNull();
+    const old = falling(90, 0.5 / 7);
+    for (let i = 0; i < 14; i++) if (i !== 3 && i !== 9) delete old[add(END, -i)];
+    expect(createBody({ days: old }).perWeek(END)).toBeNull();
   });
 });
 
@@ -127,13 +141,65 @@ describe('energy use', () => {
 });
 
 describe('flags', () => {
-  it('flags a cut that is too slow or too fast, and a week short on weigh-ins', () => {
+  it('flags a cut that is too slow or too fast', () => {
     expect(createBody({ days: falling(90, 0.5 / 7) }).flags(END)).toEqual([]);
     expect(createBody({ days: falling(90, 0.2 / 7) }).flags(END)).toEqual(['Slow']);
     expect(createBody({ days: falling(90, 1 / 7) }).flags(END)).toEqual(['Fast']);
-    const gaps = falling(90, 0.5 / 7);
-    for (const i of [0, 2, 4]) delete gaps[add(END, -i)];
-    expect(createBody({ days: gaps }).flags(END)[0]).toBe('4 of 7 weigh-ins');
+  });
+  it('waits for two weeks off target in the same direction before it says so', () => {
+    // On target until ten days ago, then no loss at all: the trend is slow now but was fine a week ago.
+    const days = falling(90, 0.6 / 7, 42);
+    for (let i = 0; i < 10; i++) days[add(END, -i)] = { w: days[add(END, -10)].w };
+    const b = createBody({ days });
+    expect(b.rateOk(b.rate(END))).toBe(false);
+    expect(b.rateOk(b.rate(add(END, -7)))).toBe(true);
+    expect(b.flags(END)).toEqual([]);
+    expect(b.flags(add(END, 0))).not.toContain('Slow');
+    // A week later it is still slow, and now it counts.
+    for (let i = 1; i <= 7; i++) days[add(END, i)] = { w: days[END].w };
+    expect(createBody({ days }).flags(add(END, 7))).toEqual(['Slow']);
+  });
+  it('does not count a travel week as a week off target', () => {
+    const days = falling(90, 0.2 / 7, 42);
+    for (const i of [8, 9, 10]) days[add(END, -i)].travel = true;
+    expect(createBody({ days }).flags(END)).toEqual([]);
+  });
+  it('flags a bulk by pounds a week', () => {
+    const gain = (lb) => createBody({ days: falling(90, -lb / 2.20462 / 7), phase: 'Bulk' }).flags(END);
+    expect(gain(0.1)).toEqual(['Slow']);
+    expect(gain(0.3)).toEqual([]);
+    expect(gain(0.8)).toEqual(['Fast']);
+  });
+  it('mentions the weigh-ins only when there are too few for an average', () => {
+    const three = falling(90, 0.5 / 7);
+    for (const i of [0, 2, 4, 6]) delete three[add(END, -i)];
+    expect(createBody({ days: three }).flags(END)).toEqual([]);
+    delete three[add(END, -1)];
+    expect(createBody({ days: three }).flags(END)).toEqual(['2 of 7 weigh-ins']);
+  });
+  it('knows which flags are problems, so only those are red', () => {
+    for (const f of ['Slow', 'Fast', 'Weight floor', 'Lean-loss flag', 'Bulk ceiling', 'Below floor (1)'])
+      expect(isProblem(f), f).toBe(true);
+    for (const f of ['2 of 7 weigh-ins', 'Travel week: maintenance', 'DEXA due', 'Cut target reached'])
+      expect(isProblem(f), f).toBe(false);
+  });
+  it('is right about a normal, noisy cut most weeks', () => {
+    // Made-up mornings: on target at 0.625% a week, 0.4 kg of day-to-day noise, four weigh-ins a week.
+    let seed = 11;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const noise = () => 0.4 * Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+    const share = (perWeek) => {
+      let bad = 0;
+      for (let n = 0; n < 300; n++) {
+        const days = {};
+        for (let i = 0; i < 28; i++)
+          if ([0, 2, 4, 5].includes(i % 7)) days[add(END, -i)] = { w: 88 + (perWeek * i) / 7 + noise() };
+        if (createBody({ days }).flags(END).length) bad++;
+      }
+      return bad / 300;
+    };
+    expect(share(0.55)).toBeLessThan(0.2); // false alarms
+    expect(share(0.22)).toBeGreaterThan(0.8); // a cut at well under half speed is still caught
   });
   it('calls a week with three travel days a maintenance week, from day ticks or travel mode', () => {
     const days = falling(90, 0.2 / 7);
@@ -157,13 +223,14 @@ describe('flags', () => {
 describe('weeks table and checkpoint', () => {
   it('lists Monday-to-Sunday weeks newest first and skips empty ones', () => {
     const days = falling(90, 0.5 / 7, 14);
-    days['2026-02-02'] = { w: 94 }; // one stray weigh-in six weeks back
+    days['2026-02-02'] = { w: 94 }; // one stray weigh-in seven weeks back
     const rows = createBody({ days, intake: { [END]: { kcal: 2100, p: 150 } } }).weeks(END, 10);
     expect(rows.map((r) => r.m)).toEqual(['2026-03-23', '2026-03-16', '2026-02-02']);
     expect(rows[0].nW).toBe(7);
     expect(rows[0].nK).toBe(1);
     expect(rows[0].kcal).toBe(2100);
-    expect(rows[0].r).toBeCloseTo(-0.5 / rows[1].w, 6);
+    expect(rows[0].r).toBeCloseTo(createBody({ days }).rate(END), 9);
+    expect(rows[1].r).toBeNull(); // the week before had no trend yet
     expect(rows[2].w).toBeNull(); // fewer than three weigh-ins
   });
   it('measures the checkpoint from the scan week and estimates the weeks left', () => {

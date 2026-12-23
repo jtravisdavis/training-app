@@ -9,10 +9,12 @@
 //   config/body      targets, edited here
 //   config/checkin   the lean-share adjustment, set at the weekly check-in, shown read-only
 import { esc, ymd, pd, add, num, LB } from './domain/util.js';
-import { createBody } from './domain/body.js';
+import { createBody, isProblem } from './domain/body.js';
 
 const $ = (s) => document.querySelector(s);
 const f1 = (v, dp = 1) => (v == null || !isFinite(v) ? '–' : Number(v).toFixed(dp));
+/** A signed number, with a real minus sign so it lines up with the plus. */
+const signed = (v, dp) => (v > 0 ? '+' : v < 0 ? '−' : '') + f1(Math.abs(v), dp);
 const int = (v) => (v == null || !isFinite(v) ? '–' : Math.round(v).toLocaleString());
 const DAY_KEYS = ['w', 'steps', 'sleep', 'waist', 'cardio'];
 const TARGET_KEYS = ['kcal', 'protein', 'steps', 'checkpointKg', 'goalFfm'];
@@ -67,8 +69,8 @@ function renderHero(b) {
       w == null ? 'needs 3 weigh-ins' : f1(w * LB) + ' lb',
     ) +
     cell(
-      'Rate per week',
-      r == null ? '–' : (r > 0 ? '+' : '') + f1(r * 100, 2) + '%',
+      'Rate a week, 21-day trend',
+      r == null ? '–' : signed(r * 100, 2) + '%',
       r == null ? 'needs 2 weeks of weights' : target,
     ) +
     cell(
@@ -97,7 +99,7 @@ function renderCk(b) {
   let t = 'needs 3 weigh-ins';
   if (ck.w != null) {
     t = ck.left <= 0 ? 'Reached' : f1(ck.left) + ' kg to go';
-    if (ck.weeks) t += ` · about ${ck.weeks} wk at last week's rate`;
+    if (ck.weeks) t += ` · about ${ck.weeks} wk at this trend`;
   }
   el.innerHTML = `<div class="row" style="flex-wrap:wrap"><b>Checkpoint ${f1(ck.ck)} kg (${Math.round(ck.ck * LB)} lb)</b><span class="small">${esc(t)}</span></div><span class="bbar"><i style="width:${Math.round(ck.pct * 100)}%"></i></span><div class="small" style="margin-top:4px">A waypoint. The DEXA confirms the end of the phase, not the scale.</div>`;
 }
@@ -255,7 +257,10 @@ export function renderBody() {
   renderCk(b);
   $('#bd-flags').innerHTML = b
     .flags(date, { leanLoss: date === ctx.today && ctx.leanLoss() })
-    .map((x) => `<span class="tag red">${esc(x)}</span>`)
+    .map(
+      (x) =>
+        `<span class="tag ${isProblem(x) ? 'red' : 'grey'}">${esc(x)}${/^(Slow|Fast)$/.test(x) ? ' for two weeks' : ''}</span>`,
+    )
     .join('');
   renderChart(b);
   renderForm(b);

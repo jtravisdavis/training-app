@@ -8,6 +8,10 @@
 // ended on the scan day. A scan-day weight is one reading, and against an average it counts a light or
 // heavy morning as tissue.
 //
+// The rate of change is a trend, not one week against the last: the straight line through the fasted morning
+// weights of 21 days. One average against the one before it moves by more than the target band from water
+// alone, so it called a normal week too slow or too fast most of the time.
+//
 // All inputs are passed in. Nothing here reads the clock, the screen or storage.
 import { add, mean, monday, LB } from './util.js';
 
@@ -22,6 +26,10 @@ export const BODY_DEF = {
   precision: 0.52, // kg, least significant change of one DEXA fat-mass reading
   dexaDue: 1.5, // kg of estimated fat change since the scan that calls for a new one
 };
+
+/** Flags that ask for a change. The rest are information, and should not look like an alarm. */
+export const isProblem = (flag) =>
+  /^(Slow|Fast|Lean-loss|Weight floor|Bulk ceiling|Below floor)/.test(String(flag));
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
@@ -125,11 +133,43 @@ export function createBody({
     for (let d = from; d <= to; d = add(d, 1)) if (days[d]?.travel || travel(d)) n++;
     return n;
   }
-  /** Rate of change, this 7-day average against the one a week earlier, as a share of body weight. */
+  /**
+   * The trend in kg a week: the least-squares line through the weigh-ins of the 21 days ending on `end`.
+   * Null without three weigh-ins in the last 14 days, or when the weigh-ins span less than two weeks.
+   */
+  function perWeek(end) {
+    const pts = [];
+    for (let i = -20; i <= 0; i++) {
+      const v = weight(add(end, i));
+      if (v != null) pts.push([i, v]);
+    }
+    if (pts.filter(([i]) => i > -14).length < 3 || pts[pts.length - 1][0] - pts[0][0] < 13) return null;
+    const mx = mean(pts.map((q) => q[0]));
+    const my = mean(pts.map((q) => q[1]));
+    let up = 0;
+    let down = 0;
+    for (const [x, y] of pts) {
+      up += (x - mx) * (y - my);
+      down += (x - mx) ** 2;
+    }
+    return (up / down) * 7;
+  }
+  /** The same trend as a share of body weight a week. */
   function rate(end) {
-    const w = avgW(end);
-    const w0 = avgW(add(end, -7));
-    return w != null && w0 != null ? (w - w0) / w0 : null;
+    const k = perWeek(end);
+    return k == null ? null : k / mean(vals(add(end, -20), end, 'w'));
+  }
+  const travelWeek = (end) => travelDays(add(end, -6), end) >= 3;
+  /** Which way the trend is off target on a day: 'Slow', 'Fast' or ''. A travel week never counts. */
+  function off(end) {
+    const k = perWeek(end);
+    if (k == null || travelWeek(end)) return '';
+    if (phase === 'Cut') {
+      const r = -rate(end);
+      return r < c.rateMin ? 'Slow' : r > c.rateMax ? 'Fast' : '';
+    }
+    if (phase === 'Bulk') return k * LB < c.bulkMin ? 'Slow' : k * LB > c.bulkMax ? 'Fast' : '';
+    return '';
   }
   function rateOk(r) {
     if (r == null) return null;
@@ -139,21 +179,13 @@ export function createBody({
   function flags(end, { leanLoss = false } = {}) {
     const f = [];
     const w = avgW(end);
-    const w0 = avgW(add(end, -7));
     const n = vals(add(end, -6), end, 'w').length;
-    if (n < 5) f.push(n + ' of 7 weigh-ins');
-    if (travelDays(add(end, -6), end) >= 3) f.push('Travel week: maintenance');
-    else if (w != null && w0 != null) {
-      const r = (w - w0) / w0;
-      if (phase === 'Cut') {
-        if (-r < c.rateMin) f.push('Slow');
-        else if (-r > c.rateMax) f.push('Fast');
-      }
-      if (phase === 'Bulk') {
-        const lb = (w - w0) * LB;
-        if (lb < c.bulkMin) f.push('Slow');
-        else if (lb > c.bulkMax) f.push('Fast');
-      }
+    if (n < 3) f.push(n + ' of 7 weigh-ins');
+    if (travelWeek(end)) f.push('Travel week: maintenance');
+    else {
+      // Off target two weeks running, in the same direction, before it is worth a change.
+      const o = off(end);
+      if (o && o === off(add(end, -7))) f.push(o);
     }
     const e = est(w, end);
     if (e) {
@@ -177,9 +209,7 @@ export function createBody({
       const k = vals(m, e, 'kcal');
       if (!ws.length && !k.length && i > 0) continue;
       const w = ws.length >= 3 ? mean(ws) : null;
-      const p0 = vals(add(m, -7), add(m, -1), 'w');
-      const w0 = p0.length >= 3 ? mean(p0) : null;
-      const r = w != null && w0 != null ? (w - w0) / w0 : null;
+      const r = w == null ? null : rate(upTo);
       rows.push({
         m,
         w,
@@ -207,13 +237,12 @@ export function createBody({
     const a = anchor(date);
     const start = a ? base(a) : null;
     const left = w - ck;
-    const w0 = avgW(add(date, -7));
-    const perWeek = w0 != null ? w0 - w : null;
+    const k = perWeek(date);
     return {
       ck,
       w,
       left,
-      weeks: left > 0 && perWeek != null && perWeek > 0.05 ? Math.ceil(left / perWeek) : null,
+      weeks: left > 0 && k != null && k < -0.05 ? Math.ceil(left / -k) : null,
       pct:
         left <= 0
           ? 1
@@ -244,6 +273,7 @@ export function createBody({
     base,
     est,
     tdee,
+    perWeek,
     rate,
     rateOk,
     flags,

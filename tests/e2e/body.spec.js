@@ -78,6 +78,19 @@ test('a new device shows the trend, the estimate, the weeks and the scans from t
   expect(gh.writes()).toEqual([]);
 });
 
+test('only a real problem is red, and the rate is a three-week trend', async ({ page, gh }) => {
+  seed(gh);
+  await connect(page);
+  await expect(page.locator('#sa-state')).toHaveText('Backed up');
+  await page.goto('/#body');
+  // Half a kilo a week off about 90 kg is on target, day after day.
+  await expect(page.locator('#bd-hero')).toContainText('−0.56%');
+  await expect(page.locator('#bd-ck')).toContainText('at this trend');
+  await expect(page.locator('#bd-flags .tag.red')).toHaveCount(0);
+  // The estimate has moved far enough for a new scan: worth knowing, not an alarm.
+  await expect(page.locator('#bd-flags .tag')).toHaveText(['DEXA due']);
+});
+
 test('a morning scan stands in for the weight until one is typed', async ({ page, gh }) => {
   gh.files.set(
     'inbody/2026-12.json',
