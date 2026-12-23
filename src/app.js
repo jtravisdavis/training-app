@@ -434,7 +434,6 @@ let draft = null,
   openI = null,
   showPick = false,
   menuI = null,
-  setupI = null,
   ent = {},
   scrollTo = null,
   undoSnap = null;
@@ -589,10 +588,12 @@ function renderToday() {
   $('#t-prog').hidden = !p;
   $('#t-pn').textContent = d + ' of ' + p + ' sets';
   $('#t-pbar').style.width = (p ? (d / p) * 100 : 0) + '%';
-  const next = draft.items.findIndex((it) => !isDone(it));
+  const next = draft.items.findIndex((it) => !isDone(it)),
+    back = focusSpot();
   $('#t-list').innerHTML = draft.items.length
     ? draft.items.map((it, i) => (isDone(it) && i !== openI ? mini(it, i) : card(it, i, i === next))).join('')
     : '<div class="empty">Rest day on the plan. Tap Change to train anyway, or add Zone 2 below.</div>';
+  back?.();
   $('#t-add').innerHTML =
     '<option value="">Add an exercise…</option>' +
     Object.keys(LIB)
@@ -620,6 +621,29 @@ function renderToday() {
         }),
       );
   }
+}
+/**
+ * A redraw replaces the button that was just used, and a keyboard or screen reader would be sent back to the
+ * top of the page. Returns a function that puts the focus on the same control again, or on the next Log.
+ */
+function focusSpot() {
+  const a = document.activeElement,
+    ex = a?.closest?.('#t-list .ex');
+  if (!ex) return null;
+  const { act, f, j, k } = a.dataset,
+    key =
+      (act ? `[data-act="${act}"]` : `[data-f="${f}"]`) +
+      (j ? `[data-j="${j}"]` : '') +
+      (k ? `[data-k="${k}"]` : ''),
+    i = ex.dataset.i;
+  return () =>
+    (
+      $(`#t-list .ex[data-i="${i}"] ${key}`) ||
+      $('#t-list .ex.next [data-act=log]') ||
+      $('#t-list [data-act=log]')
+    )?.focus({
+      preventScroll: true,
+    });
 }
 function mini(it, i) {
   return `<div class="ex mini" data-i="${i}"><button type="button" data-act="open" aria-label="Show ${esc(it.ex)}"><span class="ck">✓</span><span><b>${esc(it.ex)}</b><br><span class="small">${it.cardio ? esc(cardioTxt(it.cardio)) : it.sets.map((s) => esc(setTxt(s))).join(', ')}</span></span></button></div>`;
@@ -650,10 +674,17 @@ function card(it, i, isNext) {
       .join(''),
     ssl = ssLabel(i),
     pi = partner(i),
+    // Everything used now and then sits behind the ⋯ button, so the card holds only what a set needs.
+    more = I.c
+      ? ''
+      : `${it.sets.length ? `<select data-f="rename" aria-label="Move the logged sets to another exercise"><option value="">Logged on the wrong lift? Move sets to…</option>${swapOpts}</select>` : ''}
+     <div class="mrow"><span>Sets today</span><span class="sc"><button type="button" data-act="sdec" aria-label="One less set" ${plan.sets <= 1 ? 'disabled' : ''}>−</button><b>${esc(plan.sets)}</b><button type="button" data-act="sinc" aria-label="One more set">+</button></span></div>
+     <label class="small">Setup at ${esc(draft.gym)}<input data-f="setup" value="${esc(setupOf(it))}" placeholder="Seat, angle, machine, grip" enterkeyhint="done"></label>
+     ${pi >= 0 ? `<p class="small">Superset with ${esc(draft.items[pi].ex)}: alternate sets, rest after the pair.</p>` : ''}${I.note ? `<p class="small">${esc(I.note)}.</p>` : ''}`,
     head = (
       sub,
-    ) => `<div class="top"><div><h3>${ssl ? `<span class="tag blue">${ssl}</span> ` : ''}${esc(it.ex)}</h3>${ssl ? `<div class="small">Superset with ${esc(draft.items[pi].ex)}: alternate sets, rest after the pair</div>` : ''}<div class="tgt">${sub}</div></div><button type="button" class="more" data-act="more" aria-expanded="${menuI === i}" aria-label="Options for ${esc(it.ex)}">⋯</button></div>
-   <div class="menu${menu}"><select data-f="swap" aria-label="Swap exercise"><option value="">Swap for…</option>${swapOpts}</select><button type="button" data-act="rm">Remove from today</button>${it.sets.length ? `<select data-f="rename" aria-label="Move the logged sets to another exercise"><option value="">Logged on the wrong lift? Move sets to…</option>${swapOpts}</select>` : ''}</div>`;
+    ) => `<div class="top"><div><h3>${ssl ? `<span class="tag blue">${ssl}</span> ` : ''}${esc(it.ex)}</h3><div class="tgt">${sub}</div></div><button type="button" class="more" data-act="more" aria-expanded="${menuI === i}" aria-label="Options for ${esc(it.ex)}">⋯</button></div>
+   <div class="menu${menu}"><select data-f="swap" aria-label="Swap exercise"><option value="">Swap for…</option>${swapOpts}</select><button type="button" data-act="rm">Remove from today</button>${more}</div>`;
   if (I.c) {
     const c = { ...it.cardio, ...typedOf(cardioKey(it)) },
       v4 = it.ex === 'Norwegian 4x4',
@@ -675,21 +706,36 @@ function card(it, i, isNext) {
         ? Math.max(...liftRuns(it.ex, draft.gym, draft.id).map((x) => x.v))
         : null,
     sb = pb ? bestE(it.sets) : null,
-    sk = slug(draft.gym + '|' + it.ex),
-    setup = setups[sk]?.t || '',
+    setup = setupOf(it),
     e = entOf(it, i),
     n = it.sets.length + 1,
     extra = n > plan.sets;
-  return `<div class="ex ${isNext ? 'next' : ''} ${isDone(it) ? 'done' : ''}" data-i="${i}">${head(`<span class="sc"><button type="button" data-act="sdec" aria-label="One less set" ${plan.sets <= 1 ? 'disabled' : ''}>−</button><b>${plan.sets} set${plan.sets > 1 ? 's' : ''}</b><button type="button" data-act="sinc" aria-label="One more set">+</button></span> <b>× ${esc(plan.r)}</b> · close to failure${I.u ? ' · left and right' : ''}${I.note ? ' · ' + esc(I.note) : ''}`)}
+  const row = (s, j) =>
+    editSet && editSet.i === i && editSet.j === j
+      ? `<li class="ed"><span class="n">${j + 1}</span><input data-f="ekg" inputmode="decimal" value="${esc(s.kg)}" aria-label="Set ${j + 1} kg">kg ×${I.u ? `<input data-f="el" inputmode="numeric" value="${esc(s.l ?? s.reps)}" aria-label="Left reps">L <input data-f="er" inputmode="numeric" value="${esc(s.r ?? s.reps)}" aria-label="Right reps">R` : `<input data-f="ereps" inputmode="numeric" value="${esc(s.reps)}" aria-label="Set ${j + 1} reps">`}<button type="button" class="primary" data-act="esave" data-j="${j}">Save</button><button type="button" data-act="ecancel">Cancel</button></li>`
+      : `<li><span class="n">${j + 1}</span><span class="v"><button type="button" data-act="edit" data-j="${j}" aria-label="Edit set ${j + 1}: ${esc(setTxt(s))}">${esc(setTxt(s))}</button></span><span class="e">${s.kg ? 'e1RM ' + fmt(e1(s.kg, s.reps)) : ''}${pb && sb > pb * 1.001 && e1(s.kg, s.reps) === sb ? ' <span class="tag green">Best</span>' : ''}</span><button type="button" data-act="del" data-j="${j}" aria-label="Delete set ${j + 1}">✕</button></li>`;
+  // The sets done are listed under Log, not above it, so Log stays in the same place from set to set.
+  return `<div class="ex ${isNext ? 'next' : ''} ${isDone(it) ? 'done' : ''}" data-i="${i}">${head(`<b>${esc(plan.sets)} set${plan.sets > 1 ? 's' : ''} × ${esc(plan.r)}</b>${I.u ? ' · each side' : ''}${pi >= 0 ? ' · with ' + esc(draft.items[pi].ex) : ''}`)}
    ${last ? `<div class="last"><span class="small">Last · ${esc(short(last.date))}${last.gym ? ' · ' + esc(last.gym) : ''}${!last.gym ? ' · gym not recorded' : last.gym !== draft.gym ? ' (other gym)' : ''}</span>${st ? ` <span class="tag ${st.c}" title="Best set, last 3 sessions">${esc(st.tag)}</span>` : ''}<br><span class="num" style="font-size:19px">${last.sets.map((s) => esc(setTxt(s))).join(', ')}</span>${last.note ? '<br><span class="small">' + esc(last.note) + '</span>' : ''}</div>` : ''}
    ${c ? `<div class="cue ${c.k}">${esc(c.t)}</div>` : ''}${st?.tip ? `<div class="stip ${st.c}">${esc(st.tip)}</div>` : ''}
-   ${setupI === i ? `<div class="setup row"><input data-f="setup" value="${esc(setup)}" placeholder="Seat, angle, machine, grip" aria-label="Setup at ${esc(draft.gym)}" style="flex:1"><button type="button" data-act="setupsave">Save</button></div>` : `<button type="button" class="link" data-act="setup">${setup ? 'Setup at ' + esc(draft.gym) + ': ' + esc(setup) + ' · edit' : '+ Add setup note for ' + esc(draft.gym)}</button>`}
-   ${it.sets.length ? `<ol class="sets">${it.sets.map((s, j) => (editSet && editSet.i === i && editSet.j === j ? `<li class="ed"><span class="n">${j + 1}</span><input data-f="ekg" inputmode="decimal" value="${esc(s.kg)}" aria-label="Set ${j + 1} kg">kg ×${I.u ? `<input data-f="el" inputmode="numeric" value="${esc(s.l ?? s.reps)}" aria-label="Left reps">L <input data-f="er" inputmode="numeric" value="${esc(s.r ?? s.reps)}" aria-label="Right reps">R` : `<input data-f="ereps" inputmode="numeric" value="${esc(s.reps)}" aria-label="Set ${j + 1} reps">`}<button type="button" class="primary" data-act="esave" data-j="${j}">Save</button><button type="button" data-act="ecancel">Cancel</button></li>` : `<li><span class="n">${j + 1}</span><span class="v"><button type="button" data-act="edit" data-j="${j}" aria-label="Edit set ${j + 1}: ${esc(setTxt(s))}">${esc(setTxt(s))}</button></span><span class="e">${s.kg ? 'e1RM ' + fmt(e1(s.kg, s.reps)) : ''}${pb && sb > pb * 1.001 && e1(s.kg, s.reps) === sb ? ' <span class="tag green">Best</span>' : ''}</span><button type="button" data-act="del" data-j="${j}" aria-label="Delete set ${j + 1}">✕</button></li>`)).join('')}</ol>${it.sets.length && !editSet ? '<div class="small">Tap a set to correct it.</div>' : ''}` : ''}
-   <div class="entry ${I.u ? 'uni' : ''}">${stp('kg', 'kg', e.kg, 'decimal')}${I.u ? stp('l', 'Left reps', e.l, 'numeric') + stp('r', 'Right reps', e.r, 'numeric') : stp('reps', 'Reps', e.reps, 'numeric')}
+   <div class="setl small" ${setup ? '' : 'hidden'}>${esc(setup)}</div>
+   <div class="entry ${I.u ? 'uni' : ''}">${stp('kg', kgLabel(I), e.kg, 'decimal')}${I.u ? stp('l', 'Left reps', e.l, 'numeric') + stp('r', 'Right reps', e.r, 'numeric') : stp('reps', 'Reps', e.reps, 'numeric')}
     ${I.pl ? `<div class="plates small" aria-live="polite">${esc(plateTxt(it.ex, e.kg))}</div>` : ''}
-    ${dict && wd === today ? `<button class="mic" type="button" data-act="mic" aria-pressed="${micI === i}">${micI === i ? 'Listening… say load then reps. Tap to stop' : 'Speak the set'}</button>` : ''}
-    <button class="primary log" type="button" data-act="log">${extra ? 'Log extra set ' + n : 'Log set ' + n + ' of ' + plan.sets}</button></div></div>`;
+    <div class="logrow">${dict && wd === today ? `<button class="mic" type="button" data-act="mic" aria-pressed="${micI === i}" aria-label="${micI === i ? 'Listening. Tap to stop' : 'Speak the set'}">${MIC}</button>` : ''}<button class="primary log" type="button" data-act="log">${extra ? 'Log extra set ' + n : 'Log set ' + n + ' of ' + plan.sets}</button></div></div>
+   ${it.sets.length ? `<ol class="sets">${it.sets.map(row).join('')}</ol>` : ''}</div>`;
 }
+const MIC =
+  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+/** What the weight box counts, where the plain word kg would leave a doubt. */
+const kgLabel = (I) =>
+  I.bw
+    ? 'kg added'
+    : /plates only/i.test(I.note || '')
+      ? 'kg, plates only'
+      : /per dumbbell/i.test(I.note || '')
+        ? 'kg per dumbbell'
+        : 'kg';
+const setupOf = (it) => setups[slug(draft.gym + '|' + it.ex)]?.t || '';
 // local-first saving: every change is written to this phone, then synced to the database with retries
 const PK = 'tl-pending';
 function pend() {
@@ -867,8 +913,8 @@ function toast(t, undo) {
     undoSnap = null;
   }, 6000);
 }
+/** Anything new on screen makes the last message, and its Undo, out of date. */
 function dropUndo() {
-  if (!undoSnap) return;
   undoSnap = null;
   $('#toast').classList.remove('on');
 }
@@ -895,7 +941,7 @@ function setDay(d, day) {
   wd = d;
   dayPick = day || null;
   draft = null;
-  openI = menuI = setupI = editSet = null;
+  openI = menuI = editSet = null;
   showPick = false;
   resetEnt();
   stopTimer();
@@ -926,7 +972,7 @@ $('#t-day').addEventListener('click', (e) => {
   dropUndo();
   dayPick = b.textContent;
   draft = null;
-  openI = menuI = setupI = editSet = null;
+  openI = menuI = editSet = null;
   showPick = false;
   resetEnt();
   renderToday();
@@ -1047,19 +1093,6 @@ $('#t-list').addEventListener('click', (e) => {
     renderToday();
     return;
   }
-  if (act === 'setup') {
-    setupI = i;
-    renderToday();
-    el.isConnected;
-    $(`#t-list [data-i="${i}"] [data-f=setup]`)?.focus();
-    return;
-  }
-  if (act === 'setupsave') {
-    saveSetup(it, el.querySelector('[data-f=setup]').value);
-    setupI = null;
-    renderToday();
-    return;
-  }
   if (act === 'rm') {
     snap();
     draft.items.splice(i, 1);
@@ -1075,7 +1108,6 @@ $('#t-list').addEventListener('click', (e) => {
     openI = i;
     if (curSession()) save();
     renderToday();
-    toast(it.ex + ': ' + it.plan.sets + ' set' + (it.plan.sets > 1 ? 's' : '') + ' today');
     return;
   }
   if (act === 'mic') {
@@ -1085,6 +1117,7 @@ $('#t-list').addEventListener('click', (e) => {
       return;
     }
     micI = i;
+    toast('Listening. Say load then reps, like 54 for 6.');
     dict.start().catch((e) => {
       micI = null;
       renderToday();
@@ -1201,6 +1234,10 @@ $('#t-list').addEventListener('click', (e) => {
   }
   if (act === 'log') logSet(el, i);
 });
+// Tapping a number selects it, so typing replaces it instead of adding digits to it.
+$('#t-list').addEventListener('focusin', (e) => {
+  if (e.target.matches('.entry .stp input, .ed input, .entry input[inputmode]')) e.target.select();
+});
 const CARDIO_F = ['mode', 'rounds', 'peak', 'rec', 'min', 'hr'];
 const cardioKey = (it) => 'cardio|' + draft.id + '|' + it.ex;
 $('#t-list').addEventListener('input', (e) => {
@@ -1226,7 +1263,7 @@ $('#t-list').addEventListener('keydown', (e) => {
   if (!el) return;
   const f = e.target.dataset.f;
   e.preventDefault();
-  if (f === 'setup') el.querySelector('[data-act=setupsave]')?.click();
+  if (f === 'setup') e.target.blur();
   else if (['ekg', 'ereps', 'el', 'er'].includes(f)) el.querySelector('[data-act=esave]')?.click();
   else if (['kg', 'reps', 'l', 'r'].includes(f)) {
     e.target.blur();
@@ -1248,7 +1285,13 @@ $('#t-list').addEventListener('change', (e) => {
   const i = +el.dataset.i,
     it = draft.items[i],
     to = e.target.value;
-  if (f === 'setup') saveSetup(it, to);
+  if (f === 'setup') {
+    // Only the line on the card changes. A redraw here would swallow the tap that left the box.
+    saveSetup(it, to);
+    const line = el.querySelector('.setl');
+    line.textContent = to.trim();
+    line.hidden = !to.trim();
+  }
   if (f === 'swap' && to) {
     snap();
     const was = it.ex,
@@ -1424,18 +1467,30 @@ function sayOver() {
   if (sig === 'Voice' && tts) tts.speak('Rest over.').catch(() => {});
 }
 function startTimer(heavy) {
-  tEnd = Date.now() + ((cfg.rest || 120) + (heavy ? 60 : 0)) * 1000;
-  buzzed = false;
+  runTimer(Date.now() + ((cfg.rest || 120) + (heavy ? 60 : 0)) * 1000);
+}
+/** Count down to `end`. The time is kept on the phone, so closing the app does not lose the rest. */
+function runTimer(end) {
+  tEnd = end;
+  ls('rest', String(end));
+  buzzed = end <= Date.now();
+  sure = 0;
   clearInterval(tInt);
   tb.classList.add('on');
-  armSound((tEnd - Date.now()) / 1000);
+  if (!buzzed) armSound((end - Date.now()) / 1000);
   tick();
   tInt = setInterval(tick, 500);
 }
 function tick() {
   const s = Math.round((tEnd - Date.now()) / 1000),
-    a = Math.abs(s);
-  tb.textContent = (s <= 0 ? 'Go · +' : 'Rest ') + Math.floor(a / 60) + ':' + pad(a % 60);
+    a = Math.abs(s),
+    t = (s <= 0 ? 'Go · +' : 'Rest ') + Math.floor(a / 60) + ':' + pad(a % 60),
+    asking = s > 0 && performance.now() < sure;
+  tb.textContent = asking ? 'Stop rest?' : t;
+  tb.setAttribute(
+    'aria-label',
+    asking ? 'Stop rest? ' + t + '. Tap again to stop' : t + (s > 0 ? '. Stop' : '. Clear'),
+  );
   tb.classList.toggle('over', s <= 0);
   if (s <= 0 && !buzzed) {
     buzzed = true;
@@ -1450,9 +1505,20 @@ function tick() {
 function stopTimer() {
   clearInterval(tInt);
   disarm();
+  ls('rest', '');
   tb.classList.remove('on', 'over');
 }
-tb.addEventListener('click', stopTimer);
+// A stray tap must not end a rest that is still running: the first tap asks, the second stops it.
+let sure = 0;
+tb.addEventListener('click', () => {
+  if (Date.now() >= tEnd || performance.now() < sure) return stopTimer();
+  sure = performance.now() + 4000;
+  tick();
+});
+{
+  const end = +(ls('rest') || 0);
+  if (end > Date.now() - 300000) runTimer(end);
+}
 
 // ---------- Week ----------
 function weekSessions(m) {
@@ -2854,6 +2920,8 @@ function route() {
   const h = location.hash.slice(1);
   view = VIEWS.includes(h) && (h !== 'body' || standalone) ? h : 'today';
   for (const v of VIEWS) $('#v-' + v).classList.toggle('on', v === view);
+  // On Today the rest timer has its place in the bar at the top, clear of Log. Elsewhere it floats.
+  (view === 'today' ? $('#t-prog') : document.body).append(tb);
   document.querySelectorAll('nav.tabs a').forEach((a) => {
     if (a.getAttribute('href') === '#' + view) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');

@@ -233,9 +233,11 @@ nav.tabs a[aria-current='page'] {
   top: 0;
   z-index: 4;
   background: var(--bg);
-  padding: 8px 0 10px;
+  padding: 4px 0 6px;
+  /* Room for the rest timer from the start, so its arrival moves nothing. */
+  min-height: 54px;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
 }
@@ -254,8 +256,10 @@ nav.tabs a[aria-current='page'] {
     top: 59px;
   }
 }
+/* Drawn as a shadow, not a thicker border: the card must not change size when it becomes the next one. */
 .ex.next {
-  border: 2px solid var(--blue);
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
 }
 .ex {
   scroll-margin-top: 64px;
@@ -311,6 +315,22 @@ nav.tabs a[aria-current='page'] {
 .menu.on {
   display: grid;
 }
+.menu > :nth-child(n + 3) {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.menu .mrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.menu label input {
+  color: var(--ink);
+}
+.setl {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
 .link {
   all: unset;
   cursor: pointer;
@@ -350,6 +370,13 @@ nav.tabs a[aria-current='page'] {
   min-height: 54px;
   font-size: 18px;
 }
+.logrow {
+  display: flex;
+  gap: 8px;
+}
+.logrow .log {
+  flex: 1;
+}
 .toast {
   position: fixed;
   left: 50%;
@@ -363,10 +390,17 @@ nav.tabs a[aria-current='page'] {
   align-items: center;
   gap: 12px;
   z-index: 7;
-  max-width: calc(100vw - 150px);
+  width: max-content;
+  max-width: calc(100vw - 28px);
 }
 .toast.on {
   display: flex;
+}
+/* Leave room for the rest timer where it floats beside the message. */
+body:has(> .timer.on) .toast {
+  left: 14px;
+  transform: none;
+  max-width: calc(100vw - 150px);
 }
 .toast button {
   background: none;
@@ -448,16 +482,14 @@ nav.tabs a[aria-current='page'] {
   background: light-dark(#fdf0e0, #2b2112);
   color: var(--amber);
 }
-.setup {
-  margin-top: 8px;
-}
-.setup input {
-  font-size: 16px;
-}
 ol.sets {
   list-style: none;
   padding: 0;
-  margin: 10px 0 0;
+  margin: 12px 0 0;
+  border-top: 1px solid var(--line);
+}
+ol.sets li:last-child {
+  border-bottom: 0;
 }
 ol.sets li {
   display: flex;
@@ -496,7 +528,8 @@ ol.sets li button {
   margin-top: 12px;
   align-items: end;
 }
-.entry .log,
+.entry > .log,
+.entry .logrow,
 .entry .plates,
 .entry.uni > .fld:first-child {
   grid-column: 1/-1;
@@ -504,6 +537,8 @@ ol.sets li button {
 .plates {
   margin-top: -4px;
   font-size: 14px;
+  /* Holds its line while the box is empty, so Log does not move. */
+  min-height: 1.45em;
 }
 .entry.c3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -576,6 +611,14 @@ ol.sets li button {
 }
 .timer.on {
   display: block;
+}
+.tprog .timer {
+  position: static;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none;
 }
 .timer.over {
   background: var(--green);
@@ -1130,16 +1173,16 @@ details summary {
   height: auto;
 }
 .entry .mic {
-  grid-column: 1/-1;
-  background: none;
-  border-style: dashed;
-  font-size: 15px;
+  flex: none;
+  width: 54px;
+  padding: 0;
+  display: grid;
+  place-items: center;
 }
 .entry .mic[aria-pressed='true'] {
-  border-style: solid;
   border-color: var(--red);
   color: var(--red);
-  font-weight: 600;
+  box-shadow: 0 0 0 2px var(--red);
 }
 @media (max-width: 420px) {
   nav.tabs a {
@@ -1185,7 +1228,7 @@ details summary {
   nav.tabs a {
     min-height: 44px;
   }
-  .tprog {
+  .tprog:not(:has(.timer.on)) {
     position: static;
   }
   .ex {
