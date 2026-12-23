@@ -57,9 +57,9 @@ merges document by document (an unsent change on the device wins over an older c
 GitHub wins over the device), then pushes files with local changes. Files can be corrected by hand in the
 repository and the app picks the change up.
 
-Each body file has one writer, so two writers never change the same document: the phone writes `days`,
-`dexa` and the `body` targets; the food-log sync writes `intake`; scans and the weekly check-in are
-written from outside the app.
+Two writers never change the same document: the phone writes `days` and the `body` targets; the food-log
+sync writes `intake`; scans and the weekly check-in are written from outside the app. A DEXA is added once
+per date, from the app or from outside it.
 
 ## Run it
 

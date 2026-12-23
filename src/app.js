@@ -1,8 +1,39 @@
 import { use, loadHistory, standalone } from './platform/index.js';
 import { initStandalone, syncLine } from './standalone.js';
 import { renderBody, startBody, bodyNewDay, bodyBackup, restoreBody } from './body.js';
-import { esc, pad, ymd, pd, add, monday, short, fmt, num, mean, slug, e1, LB } from './domain/util.js';
-import { MUS, LIB, info, DEF_TPL, KITS, MIN, GYMS, ANCH, BANDS, WD } from './domain/library.js';
+import {
+  esc,
+  pad,
+  ymd,
+  pd,
+  add,
+  monday,
+  short,
+  dated,
+  weekday,
+  signed,
+  fmt,
+  num,
+  mean,
+  slug,
+  e1,
+  LB,
+} from './domain/util.js';
+import {
+  MUS,
+  LIB,
+  info,
+  mainMuscle,
+  alike,
+  byMuscle,
+  DEF_TPL,
+  KITS,
+  MIN,
+  GYMS,
+  ANCH,
+  BANDS,
+  WD,
+} from './domain/library.js';
 import {
   bestE,
   cardioTxt,
@@ -17,6 +48,25 @@ import {
 import { parseSpoken } from './domain/speech.js';
 
 const $ = (s) => document.querySelector(s);
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+/** A labelled group of exercises for a select, or nothing when the group is empty. */
+const exGroup = (label, names, now) =>
+  names.length
+    ? `<optgroup label="${esc(label)}">${names.map((n) => `<option${n === now ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`
+    : '';
+const exByMuscle = (now, lifts = false) =>
+  byMuscle()
+    .filter(([m]) => !lifts || m !== 'Cardio')
+    .map(([m, names]) => exGroup(m, names, now))
+    .join('');
+/** What to swap an exercise for: the same muscle first. */
+function swapGroups(ex) {
+  const { same, other } = alike(ex);
+  return (
+    exGroup(info(ex).c ? 'Cardio' : 'Same muscle: ' + (mainMuscle(ex) || '').toLowerCase(), same) +
+    exGroup('Other muscles', other)
+  );
+}
 
 const DEF_CFG = { phase: 'Cut', name: 'Cut', endDexa: '', midDexa: '', rest: 120 };
 let db = null,
@@ -293,13 +343,13 @@ function vo2Chart(svg) {
     w
       .map(
         (q) =>
-          `<circle cx="${x(q.date)}" cy="${y(q.v)}" r="3.5" fill="var(--blue)"><title>${esc(q.date)} Watch ${fmt(q.v)}</title></circle>`,
+          `<circle cx="${x(q.date)}" cy="${y(q.v)}" r="3.5" fill="var(--blue)"><title>${esc(dated(q.date))} Watch ${fmt(q.v)}</title></circle>`,
       )
       .join('') +
     lab
       .map(
         (q) =>
-          `<rect x="${x(q.date) - 5}" y="${y(q.v) - 5}" width="10" height="10" fill="var(--ink)"><title>${esc(q.date)} Lab ${fmt(q.v)}</title></rect><text x="${Math.min(x(q.date) + 9, W - R - 24)}" y="${y(q.v) + 4}" font-size="12" font-weight="600" fill="var(--ink)">${fmt(q.v)}</text>`,
+          `<rect x="${x(q.date) - 5}" y="${y(q.v) - 5}" width="10" height="10" fill="var(--ink)"><title>${esc(dated(q.date))} Lab ${fmt(q.v)}</title></rect><text x="${Math.min(x(q.date) + 9, W - R - 24)}" y="${y(q.v) + 4}" font-size="12" font-weight="600" fill="var(--ink)">${fmt(q.v)}</text>`,
       )
       .join('');
   g += `<text x="${L}" y="${H - 5}" font-size="12" fill="var(--mute)">${esc(short(ymd(new Date(t0))))}</text><text x="${W - R}" y="${H - 5}" text-anchor="end" font-size="12" fill="var(--mute)">today</text>`;
@@ -313,7 +363,7 @@ function renderCardio() {
     ll = lab[lab.length - 1],
     old = lw && w.filter((q) => q.date <= add(lw.date, -49)).pop();
   $('#v-now').innerHTML =
-    `<div><div class="small">Lab test</div><div class="big num">${ll ? fmt(ll.v) : '–'}</div><div class="small">${ll ? esc(short(ll.date)) + ' · ' + (ll.v >= VO2GOAL ? 'goal met' : fmt(VO2GOAL - ll.v) + ' to go') : 'none yet'}</div></div><div><div class="small">Apple Watch</div><div class="big num">${lw ? fmt(lw.v) : '–'}</div><div class="small">${lw ? esc(short(lw.date)) + (old ? ' · ' + (lw.v - old.v >= 0 ? '+' : '') + fmt(lw.v - old.v) + ' since ' + esc(short(old.date)) : '') : 'none yet'}</div></div>`;
+    `<div><div class="small">Lab test</div><div class="big num">${ll ? fmt(ll.v) : '–'}</div><div class="small">${ll ? esc(short(ll.date)) + ' · ' + (ll.v >= VO2GOAL ? 'goal met' : fmt(VO2GOAL - ll.v) + ' to go') : 'none yet'}</div></div><div><div class="small">Apple Watch</div><div class="big num">${lw ? fmt(lw.v) : '–'}</div><div class="small">${lw ? esc(short(lw.date)) + (old ? ' · ' + signed(lw.v - old.v) + ' since ' + esc(short(old.date)) : '') : 'none yet'}</div></div>`;
   vo2Chart($('#v-chart'));
   $('#v-src').innerHTML = ['Watch', 'Lab']
     .map((x) => `<button type="button" aria-pressed="${x === vSrc}">${x}</button>`)
@@ -325,7 +375,7 @@ function renderCardio() {
     .reverse()
     .map(
       (q) =>
-        `<li class="row"><span>${esc(short(q.date))} ${pd(q.date).getFullYear()} · ${esc(q.src)}</span><span><b class="num">${fmt(q.v)}</b> <button type="button" data-vd="${esc(q.date + '|' + q.src)}" aria-label="Delete the ${esc(q.src)} reading of ${esc(q.date)}">✕</button></span></li>`,
+        `<li class="row"><span>${esc(dated(q.date))} · ${esc(q.src)}</span><span><b class="num">${fmt(q.v)}</b> <button type="button" data-vd="${esc(q.date + '|' + q.src)}" aria-label="Delete the ${esc(q.src)} reading of ${esc(dated(q.date))}">✕</button></span></li>`,
     )
     .join('');
   const f = cardioList('Norwegian 4x4').slice(-6).reverse(),
@@ -504,9 +554,7 @@ function renderToday() {
   }
   ensureDraft();
   $('#t-title').textContent = dayPick;
-  $('#t-sub').textContent =
-    pd(wd).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }) +
-    (dayPick === dn ? '' : ' · plan says ' + dn);
+  $('#t-sub').textContent = weekday(wd) + (dayPick === dn ? '' : ' · plan says ' + dn);
   const past = wd !== today;
   $('#t-date').value = wd;
   $('#t-date').max = today;
@@ -594,11 +642,7 @@ function renderToday() {
     ? draft.items.map((it, i) => (isDone(it) && i !== openI ? mini(it, i) : card(it, i, i === next))).join('')
     : '<div class="empty">Rest day on the plan. Tap Change to train anyway, or add Zone 2 below.</div>';
   back?.();
-  $('#t-add').innerHTML =
-    '<option value="">Add an exercise…</option>' +
-    Object.keys(LIB)
-      .map((n) => `<option>${esc(n)}</option>`)
-      .join('');
+  $('#t-add').innerHTML = '<option value="">Add an exercise…</option>' + exByMuscle();
   if (document.activeElement !== $('#t-note')) $('#t-note').value = draft.note || '';
   $('#t-finish').textContent =
     wd !== today
@@ -668,10 +712,7 @@ function card(it, i, isNext) {
   const I = info(it.ex),
     plan = planOf(it),
     menu = menuI === i ? ' on' : '';
-  const swapOpts = Object.keys(LIB)
-      .filter((n) => !!LIB[n].c === !!I.c && n !== it.ex)
-      .map((n) => `<option>${esc(n)}</option>`)
-      .join(''),
+  const swapOpts = swapGroups(it.ex),
     ssl = ssLabel(i),
     pi = partner(i),
     // Everything used now and then sits behind the ⋯ button, so the card holds only what a set needs.
@@ -902,23 +943,31 @@ function rollDay() {
 function checkDay() {
   if (rollDay()) render();
 }
+/** `undo` is true for the snapshot taken of the session, or a function that puts something else back. */
+let undoFn = null;
 function toast(t, undo) {
   const el = $('#toast');
   el.querySelector('span').textContent = t;
   el.querySelector('button').hidden = !undo;
+  undoFn = typeof undo === 'function' ? undo : null;
   el.classList.add('on');
   clearTimeout(toast.h);
   toast.h = setTimeout(() => {
-    el.classList.remove('on');
-    undoSnap = null;
+    dropUndo();
   }, 6000);
 }
 /** Anything new on screen makes the last message, and its Undo, out of date. */
 function dropUndo() {
-  undoSnap = null;
+  undoSnap = undoFn = null;
   $('#toast').classList.remove('on');
 }
 $('#toast button').addEventListener('click', () => {
+  if (undoFn) {
+    const back = undoFn;
+    dropUndo();
+    back();
+    return;
+  }
   if (!undoSnap) return;
   draft = { ...undoSnap, note: draft.note };
   dropUndo();
@@ -1542,12 +1591,16 @@ function planVol(t = tpl) {
     }
   return v;
 }
-function volRows(v, pv) {
+/** The planned sets of the days of a week that are over. A travel day asks for nothing. */
+const planBy = (m) => planVol({ days: tpl.days.filter((_, i) => add(m, i) < today && !travelOn(add(m, i))) });
+/** Too few sets: under the band, and under what the plan had by now when that is known. */
+const tooFew = (n, by) => n < Math.min((BANDS[cfg.phase] || BANDS.Cut)[0], by ?? Infinity) - 0.01;
+function volRows(v, pv, by) {
   const [lo, hi] = BANDS[cfg.phase] || BANDS.Cut,
     mx = Math.max(16, hi + 4, ...Object.values(v), ...Object.values(pv || {}));
   return MUS.map(
     (m) =>
-      `<div><span>${esc(m)}</span><span class="meter"><span class="band" style="left:${(lo / mx) * 100}%;width:${((hi - lo) / mx) * 100}%"></span><i class="${v[m] < lo ? 'lo' : ''}" style="width:${Math.min(100, (v[m] / mx) * 100)}%"></i>${pv ? `<span class="pl" style="left:${Math.min(99.5, (pv[m] / mx) * 100)}%"></span>` : ''}</span><span class="num">${fmt(v[m], 2).replace(/(\.\d)0$/, '$1')}${pv ? '<span class="small"> /' + fmt(pv[m], 1) + '</span>' : ''}</span></div>`,
+      `<div><span>${esc(m)}</span><span class="meter"><span class="band" style="left:${(lo / mx) * 100}%;width:${((hi - lo) / mx) * 100}%"></span><i class="${tooFew(v[m], by?.[m]) ? 'lo' : ''}" style="width:${Math.min(100, (v[m] / mx) * 100)}%"></i>${pv ? `<span class="pl" style="left:${Math.min(99.5, (pv[m] / mx) * 100)}%"></span>` : ''}</span><span class="num">${fmt(v[m], 2).replace(/(\.\d)0$/, '$1')}${pv ? '<span class="small"> /' + fmt(pv[m], 1) + '</span>' : ''}</span></div>`,
   ).join('');
 }
 function renderWeek() {
@@ -1570,9 +1623,9 @@ function renderWeek() {
   const left = cur ? 7 - ((pd(today).getDay() + 6) % 7) : 0,
     need = Math.max(0, 2 - n);
   $('#w-floor').innerHTML =
-    `<b class="num" style="font-size:22px">${n} of 2</b> sessions. ` +
+    `<b class="num" style="font-size:22px">${need ? n + ' of 2' : n}</b> sessions. ` +
     (need === 0
-      ? 'Floor met.'
+      ? 'Floor of 2 met.'
       : cur
         ? left <= need
           ? `<span class="warn">${need} needed with ${left} day${left > 1 ? 's' : ''} left. Do Min A or Min B today.</span>`
@@ -1590,12 +1643,16 @@ function renderWeek() {
         : `<div class="row"><span class="small" style="flex:1">Going away? One tap switches each week to the two minimum sessions.</span><button type="button" data-tv="on">Start travel mode</button></div>`;
   }
   let dots = '';
+  const counts = [];
   for (let i = 7; i >= 0; i--) {
     const wm = add(monday(today), -7 * i),
       c = weekCount(wm);
-    dots += `<i class="${i === 0 ? 'now' + (c >= 2 ? ' hit' : '') : c >= 2 ? 'hit' : 'miss'}" title="Week of ${esc(wm)}: ${c}"></i>`;
+    counts.push(c);
+    dots += `<i class="${i === 0 ? 'now' + (c >= 2 ? ' hit' : '') : c >= 2 ? 'hit' : 'miss'}" title="Week of ${esc(short(wm))}: ${c}"></i>`;
   }
   $('#w-dots').innerHTML = dots;
+  $('#w-dots').setAttribute('aria-label', 'Sessions in the last 8 weeks, oldest first: ' + counts.join(', '));
+  $('#w-next').disabled = cur;
   $('#w-strip').innerHTML = WD.map((w, i) => {
     const d = add(m, i),
       ss = list.filter((s) => s.date === d),
@@ -1604,7 +1661,7 @@ function renderWeek() {
     const cls = ss.length ? 'hit' : d < today && p !== 'Rest' ? 'miss' : '';
     return d > today
       ? `<div>${w}<b>–</b>${esc(p)}</div>`
-      : `<button type="button" data-d="${d}" data-day="${esc(ss.find((x) => x.src === 'Log')?.day || '')}" class="${cls} ${d === today ? 'today' : ''}" aria-label="Open ${esc(w)} ${esc(d)} to view or edit">${w}<b>${ss.length ? sets + ' sets' : '–'}</b>${esc(ss.length ? ss[0].day.slice(0, 11) : p)}</button>`;
+      : `<button type="button" data-d="${d}" data-day="${esc(ss.find((x) => x.src === 'Log')?.day || '')}" class="${cls} ${d === today ? 'today' : ''}" aria-label="Open ${esc(weekday(d))} to view or edit">${w}<b>${ss.length ? plural(sets, 'set') : '–'}</b>${esc(ss.length ? ss[0].day.slice(0, 11) : p)}</button>`;
   }).join('');
   $('#w-sess').innerHTML = list.length
     ? list
@@ -1624,7 +1681,15 @@ function renderWeek() {
     : '<li class="small">No sessions logged this week.</li>';
   const [lo, hi] = BANDS[cfg.phase] || BANDS.Cut;
   $('#w-band').textContent = cfg.phase + ' band ' + lo + ' to ' + hi;
-  $('#w-vol').innerHTML = volRows(volume(list), planVol());
+  const v = volume(list),
+    by = planBy(m),
+    few = MUS.filter((x) => tooFew(v[x], by[x]));
+  $('#w-vol').innerHTML = volRows(v, planVol(), by);
+  $('#w-q').textContent = few.length
+    ? `Behind${cur ? ' so far' : ''}: ${few.join(', ')}.`
+    : MUS.some((x) => by[x])
+      ? `Nothing ${cur ? 'is behind so far' : 'was behind'}.`
+      : '';
   renderBackup();
   const f = +(ls('fails') || 0);
   $('#b-msg').textContent = f ? f + ' sync retries on this phone so far.' : '';
@@ -1789,9 +1854,7 @@ $('#b-restf').addEventListener('change', async (e) => {
   m.textContent = '';
   $('#b-restx').textContent =
     `${f.name}: ${restoreData.sessions.length} sessions` +
-    (d.length
-      ? ` from ${short(d[0])} ${d[0].slice(0, 4)} to ${short(d.at(-1))} ${d.at(-1).slice(0, 4)}`
-      : '') +
+    (d.length ? ` from ${dated(d[0])} to ${dated(d.at(-1))}` : '') +
     (restoreData.config ? ', plus the plan and settings' : '') +
     (restoreData.body && standalone ? ', plus the body log' : '') +
     '. ' +
@@ -1954,7 +2017,7 @@ function chart(svg, lines, from) {
   const n = W < 520 ? 3 : 6;
   for (let i = 0; i <= n; i++) {
     const d = new Date(t0 + ((t1 - t0) * i) / n);
-    g += `<text x="${L + ((W - L - R) * i) / n}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === n ? 'end' : 'middle'}" font-size="12" fill="var(--mute)">${d.toLocaleDateString(undefined, t1 - t0 < 2e10 ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' })}</text>`;
+    g += `<text x="${L + ((W - L - R) * i) / n}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === n ? 'end' : 'middle'}" font-size="12" fill="var(--mute)">${t1 - t0 < 2e10 ? short(ymd(d)) : dated(ymd(d)).replace(/^\d+ /, '')}</text>`;
   }
   lines.forEach((l) => {
     const p = l.pts.filter((q) => q.date >= from);
@@ -1963,7 +2026,7 @@ function chart(svg, lines, from) {
     g += p
       .map(
         (q) =>
-          `<circle cx="${x(q.date)}" cy="${y(q.v)}" r="3.5" fill="${l.c}"><title>${esc(q.date)} ${fmt(q.v)}</title></circle>`,
+          `<circle cx="${x(q.date)}" cy="${y(q.v)}" r="3.5" fill="${l.c}"><title>${esc(dated(q.date))} ${fmt(q.v)}</title></circle>`,
       )
       .join('');
   });
@@ -1983,23 +2046,31 @@ function renderProgress() {
     )
     .join('');
   const S = ANCH.map((a) => series(a, anchGym));
-  let down = 0,
-    have = 0;
+  // One verdict per lift, the same one as in Plan lifts and on the Today card. The 4-week averages only serve
+  // the lean-loss check below the cards.
+  const cs = S.map(chg);
   $('#p-anch').innerHTML = ANCH.map((a, k) => {
-    const c = chg(S[k]);
-    if (c.p != null) {
-      have++;
-      if (c.p < -5) down++;
-    }
-    return `<div><div class="small">${esc(a)}</div><div class="big num">${c.a == null ? '–' : fmt(c.a)}<span class="small"> kg</span></div><div class="small ${c.p == null ? '' : c.p < -5 ? 'warn' : 'ok'}">${c.p == null ? 'not enough recent sessions' : (c.p > 0 ? '+' : '') + fmt(c.p) + '% vs prior 4 wk'}</div><div class="spark"><svg data-k="${k}" role="img" aria-label="${esc(a)} trend"></svg></div></div>`;
+    const st = liftStatus(a, 'Steel');
+    return `<div><div class="small">${esc(a)}</div><div class="big num">${cs[k].a == null ? '–' : fmt(cs[k].a)}<span class="small"> kg</span></div><div>${st ? `<span class="tag ${st.c}">${esc(st.tag)}</span>` : '<span class="small">under 3 sessions in 12 weeks</span>'}</div><div class="spark"><svg data-k="${k}" role="img" aria-label="${esc(a)} trend"></svg></div></div>`;
   }).join('');
+  $('#p-lean').innerHTML =
+    'Lean-loss check, best sets of the last 4 weeks against the 4 before: ' +
+    ANCH.map((a, k) => {
+      const p = cs[k].p;
+      return (
+        esc(a) +
+        ' ' +
+        (p == null ? 'not enough sessions' : p < -5 ? `<b class="warn">${signed(p)}%</b>` : signed(p) + '%')
+      );
+    }).join(', ') +
+    '. Two down more than 5% is the flag.';
   document.querySelectorAll('#p-anch svg').forEach((sv) =>
     spark(
       sv,
       S[+sv.dataset.k].filter((q) => q.date >= add(today, -182)),
     ),
   );
-  $('#p-sub').textContent = have >= 2 && down >= 2 ? 'Lean-loss flag: 2 anchors down more than 5%' : '';
+  $('#p-sub').textContent = leanLoss() ? 'Lean-loss flag: 2 anchors down more than 5%' : '';
   const pl = [...new Set(tpl.days.flatMap((d) => d.items.map((i) => i.ex)))].filter((x) => !info(x).c),
     ord = { down: 0, stall: 1, hold: 2, up: 3 };
   $('#p-lifts').innerHTML =
@@ -2038,7 +2109,7 @@ function renderProgress() {
       .slice(0, 25)
       .map(
         ({ s, it }) =>
-          `<li><div class="row"><span>${esc(short(s.date))} ${esc(s.date.slice(0, 4))}${s.gym ? ' · ' + esc(s.gym) : ''}</span><span class="small">best e1RM ${fmt(bestE(it.sets))}</span></div><span class="num">${it.sets.map((x) => esc(setTxt(x))).join(', ')}</span>${it.note ? '<div class="small">' + esc(it.note) + '</div>' : ''}</li>`,
+          `<li><div class="row"><span>${esc(dated(s.date))}${s.gym ? ' · ' + esc(s.gym) : ''}</span><span class="small">best e1RM ${fmt(bestE(it.sets))}</span></div><span class="num">${it.sets.map((x) => esc(setTxt(x))).join(', ')}</span>${it.note ? '<div class="small">' + esc(it.note) + '</div>' : ''}</li>`,
       )
       .join('') || '<li class="small">No history yet.</li>';
 }
@@ -2091,14 +2162,13 @@ function renderPlan() {
   if (!ptpl) ptpl = structuredClone(tpl);
   $('#pl-bar').hidden = !planDirty();
   if (planDirty() && !$('#pl-msg').textContent) $('#pl-msg').textContent = 'Unsaved changes';
-  const opts = Object.keys(LIB);
   $('#pl-days').innerHTML = ptpl.days
     .map(
       (
         d,
         i,
       ) => `<div class="card pday" data-d="${i}"><div class="row"><b>${WD[i]}</b><input data-f="name" value="${esc(d.name)}" style="flex:1;min-height:44px" aria-label="${WD[i]} session name"></div>
-    ${d.items.map((it, j) => `<div class="it" data-j="${j}"><select data-f="ex" aria-label="Exercise">${(opts.includes(it.ex) ? opts : [it.ex, ...opts]).map((n) => `<option ${n === it.ex ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><button type="button" data-act="rm" aria-label="Remove ${esc(it.ex)}">✕</button><div class="pst"><button type="button" data-act="pdec" aria-label="One less set">−</button><span>${esc(it.sets)} set${+it.sets === 1 ? '' : 's'}</span><button type="button" data-act="pinc" aria-label="One more set">+</button></div><input data-f="r" value="${esc(it.r)}" aria-label="Rep range"><button type="button" data-act="ss" aria-pressed="${!!it.ss}" title="Superset with the next exercise" aria-label="Superset with the next exercise" ${j === d.items.length - 1 ? 'disabled' : ''}>SS</button></div>`).join('')}
+    ${d.items.map((it, j) => `<div class="it" data-j="${j}"><select data-f="ex" aria-label="Exercise">${LIB[it.ex] ? '' : `<option selected>${esc(it.ex)}</option>`}${exByMuscle(it.ex)}</select><button type="button" data-act="rm" aria-label="Remove ${esc(it.ex)}">✕</button><div class="pst"><button type="button" data-act="pdec" aria-label="One less set">−</button><span>${esc(it.sets)} set${+it.sets === 1 ? '' : 's'}</span><button type="button" data-act="pinc" aria-label="One more set">+</button></div><input data-f="r" value="${esc(it.r)}" aria-label="Rep range"><button type="button" data-act="ss" aria-pressed="${!!it.ss}" title="Superset with the next exercise" aria-label="Superset with the next exercise" ${j === d.items.length - 1 ? 'disabled' : ''}>SS</button></div>`).join('')}
     <button type="button" data-act="add" style="margin-top:8px;width:100%">Add exercise</button></div>`,
     )
     .join('');
@@ -2137,7 +2207,17 @@ $('#pl-days').addEventListener('click', (e) => {
     const it = day.items[+b.closest('[data-j]').dataset.j];
     if (it.ss) delete it.ss;
     else it.ss = 1;
-  } else day.items.splice(+b.closest('[data-j]').dataset.j, 1);
+  } else {
+    const at = +b.closest('[data-j]').dataset.j,
+      [gone] = day.items.splice(at, 1);
+    toast(gone.ex + ' removed', () => {
+      // The plan may have been discarded or replaced since.
+      if (!ptpl?.days.includes(day)) return;
+      day.items.splice(at, 0, gone);
+      planEdited();
+      renderPlan();
+    });
+  }
   planEdited();
   renderPlan();
 });
@@ -2437,7 +2517,7 @@ function renderCoach() {
         tx = document.createElement('div');
       d.dataset.wk = r.week;
       d.open = open.has(r.week);
-      sm.textContent = 'Week of ' + short(r.week) + ' ' + pd(r.week).getFullYear();
+      sm.textContent = 'Week of ' + dated(r.week);
       tx.textContent = r.text || '';
       d.append(sm, tx);
       sv.appendChild(d);
@@ -2730,7 +2810,7 @@ function renderImp() {
       if (!ps) bad++;
       const last = lastPerf(it.ex, null, id),
         lib = opts.includes(it.ex);
-      return `<div class="ix" data-i="${i}"><select aria-label="Exercise ${i + 1}">${lib ? '' : `<option value="${esc(it.ex)}" selected>${esc(it.ex)}${known().includes(it.ex) ? '' : ' (new name)'}</option>`}${opts.map((n) => `<option${n === it.ex ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><button type="button" data-ia="rm" aria-label="Leave out ${esc(it.ex)}">✕</button>
+      return `<div class="ix" data-i="${i}"><select aria-label="Exercise ${i + 1}">${lib ? '' : `<option value="${esc(it.ex)}" selected>${esc(it.ex)}${known().includes(it.ex) ? '' : ' (new name)'}</option>`}${exByMuscle(it.ex, true)}</select><button type="button" data-ia="rm" aria-label="Leave out ${esc(it.ex)}">✕</button>
       <input class="${ps ? '' : 'bad'}" value="${esc(it.txt)}" aria-label="Sets for ${esc(it.ex)}" autocapitalize="off" autocomplete="off">
       <span class="small">${it.name && it.name !== it.ex ? 'Read as “' + esc(it.name) + '”. ' : ''}${ps ? 'Saves as ' + esc(ps.map((q) => setTxt({ ...q, kg: toKg(q.kg, imp.unit) })).join(', ')) + (ps.some((q) => q.kg) ? ' kg.' : '.') : '<span class="warn">Write each set as load × reps, with commas between sets.</span>'}${last ? ' Last time ' + esc(short(last.date)) + ': ' + esc(last.sets.map(setTxt).join(', ')) + '.' : ''}</span></div>`;
     })
@@ -2741,7 +2821,14 @@ function renderImp() {
    <div><span class="small">Gym</span><div class="chips" data-g="gym">${GYMS.map((g) => `<button type="button" aria-pressed="${g === imp.gym}">${esc(g)}</button>`).join('')}</div></div>
    <div><span class="small">Loads in the photo are in${imp.label ? ' (labelled ' + esc(imp.label) + ')' : ''}</span><div class="chips" data-g="unit"><button type="button" aria-pressed="${imp.unit === 'kg'}">kg</button><button type="button" aria-pressed="${imp.unit === 'lb'}">lb</button></div>${imp.unit === 'lb' ? '<span class="small">Pounds are converted to kg, to the nearest 0.5.</span>' : ''}</div>
    ${rows}
-   ${old ? `<div class="warn">${esc(short(imp.date))} already has a ${esc(imp.day)} session with ${old.items.reduce((a, b) => a + (b.sets?.length || 0), 0)} sets. Saving replaces it.</div>` : ''}
+   ${
+     old
+       ? `<div class="warn">${esc(short(imp.date))} already has a ${esc(imp.day)} session with ${plural(
+           old.items.reduce((a, b) => a + (b.sets?.length || 0), 0),
+           'set',
+         )}. Saving replaces it.</div>`
+       : ''
+   }
    <div class="row"><button type="button" class="primary" data-ia="save" style="flex:1" ${bad || !imp.items.length ? 'disabled' : ''}>${old ? 'Replace that session' : 'Save to ' + esc(short(imp.date))}</button><button type="button" data-ia="close">Discard</button></div>`;
 }
 $('#imp').addEventListener('click', (e) => {
@@ -2806,7 +2893,7 @@ $('#imp').addEventListener('click', (e) => {
     imp = null;
     renderImp();
     openDay(date, day);
-    toast('Imported ' + n + ' sets to ' + short(date));
+    toast('Imported ' + plural(n, 'set') + ' to ' + short(date));
     return;
   }
 });
@@ -2874,10 +2961,17 @@ $('#v-val').addEventListener('keydown', (e) => {
 $('#v-list').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-vd]');
   if (!b) return;
-  const [d, src] = b.dataset.vd.split('|');
-  vo2 = vo2.filter((q) => !(q.date === d && q.src === src));
+  const [d, src] = b.dataset.vd.split('|'),
+    is = (q) => q.date === d && q.src === src,
+    gone = vo2.find(is);
+  vo2 = vo2.filter((q) => !is(q));
   saveVo2();
   renderCardio();
+  toast('Reading deleted', () => {
+    vo2 = [...vo2.filter((q) => !is(q)), gone];
+    saveVo2();
+    renderCardio();
+  });
 });
 
 function renderSig() {

@@ -10,12 +10,16 @@
   --mute: light-dark(#5b6370, #9aa3b2);
   --line: light-dark(#e3e6eb, #262b33);
   --card: light-dark(#f5f6f8, #161a20);
-  --blue: light-dark(#1546c7, #3f6ff0);
+  /* Lines, links and marks. A fill with white text on it is --btn. */
+  --blue: light-dark(#1546c7, #8fb0ff);
+  --btn: light-dark(#1546c7, #3a68e6);
   --pale: light-dark(#e8eefc, #17213a);
-  --red: light-dark(#d92b24, #ff5a52);
-  --green: light-dark(#0a8a4a, #34c27a);
+  --red: light-dark(#cf2a22, #ff5a52);
+  --green: light-dark(#08783f, #34c27a);
   --amber: light-dark(#9a5b00, #f0b44c);
   --on: #fff;
+  /* Text on a red, green or amber fill: those are light colors in dark mode. */
+  --onstatus: light-dark(#fff, #0d0f12);
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -105,6 +109,12 @@ button {
   padding: 0 14px;
   cursor: pointer;
 }
+button:disabled,
+input:disabled,
+textarea:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
@@ -114,9 +124,9 @@ a:focus-visible {
   outline-offset: 1px;
 }
 .primary {
-  background: var(--blue);
+  background: var(--btn);
   color: var(--on);
-  border-color: var(--blue);
+  border-color: var(--btn);
   font-weight: 600;
 }
 input,
@@ -159,7 +169,7 @@ textarea {
 }
 .banner {
   background: var(--red);
-  color: #fff;
+  color: var(--onstatus);
   border-radius: 10px;
   padding: 10px 14px;
   margin: 0 0 10px;
@@ -294,7 +304,7 @@ nav.tabs a[aria-current='page'] {
   height: 28px;
   border-radius: 50%;
   background: var(--green);
-  color: #fff;
+  color: var(--onstatus);
   display: grid;
   place-items: center;
   font-weight: 700;
@@ -395,6 +405,10 @@ nav.tabs a[aria-current='page'] {
 }
 .toast.on {
   display: flex;
+}
+/* Above the bar that keeps Save in reach. */
+body:has(#v-plan.on #pl-bar:not([hidden])) .toast {
+  bottom: calc(134px + env(safe-area-inset-bottom));
 }
 /* Leave room for the rest timer where it floats beside the message. */
 body:has(> .timer.on) .toast {
@@ -574,15 +588,15 @@ ol.sets li button {
 }
 .tag.red {
   background: var(--red);
-  color: #fff;
+  color: var(--onstatus);
 }
 .tag.green {
   background: var(--green);
-  color: #fff;
+  color: var(--onstatus);
 }
 .tag.blue {
-  background: var(--blue);
-  color: #fff;
+  background: var(--btn);
+  color: var(--on);
 }
 .tag.grey {
   background: var(--line);
@@ -590,7 +604,7 @@ ol.sets li button {
 }
 .tag.amber {
   background: var(--amber);
-  color: #fff;
+  color: var(--onstatus);
 }
 .timer {
   position: fixed;
@@ -622,7 +636,7 @@ ol.sets li button {
 }
 .timer.over {
   background: var(--green);
-  color: #fff;
+  color: var(--onstatus);
 }
 @media (min-width: 900px) {
   .timer {
@@ -794,7 +808,8 @@ ol.sets li button {
   background: var(--green);
 }
 .dots i.miss {
-  background: var(--red);
+  background: none;
+  border: 2px solid var(--red);
 }
 .dots i.now {
   background: none;
@@ -998,9 +1013,9 @@ td:first-child {
   padding: 0 6px;
 }
 .pday .it [data-act='ss'][aria-pressed='true'] {
-  background: var(--blue);
-  color: #fff;
-  border-color: var(--blue);
+  background: var(--btn);
+  color: var(--on);
+  border-color: var(--btn);
 }
 .pday .it input,
 .pday .it select {
@@ -1190,6 +1205,11 @@ details summary {
   }
 }
 @media (max-width: 400px) {
+  /* Seven full-size targets in a row need the card's own side padding. */
+  .strip {
+    margin-left: -9px;
+    margin-right: -9px;
+  }
   .wrap {
     padding-left: max(10px, env(safe-area-inset-left));
     padding-right: max(10px, env(safe-area-inset-right));
@@ -1203,7 +1223,12 @@ details summary {
   }
   .strip button,
   .strip div {
-    padding: 6px 2px;
+    padding: 6px 0;
+  }
+  .strip button b,
+  .strip div b {
+    white-space: nowrap;
+    font-size: 15px;
   }
   .entry {
     gap: 8px;
@@ -1278,7 +1303,7 @@ details summary {
   padding: 8px 16px;
   border-radius: 999px;
   border: 0;
-  background: var(--blue);
+  background: var(--btn);
   color: var(--on);
   font-weight: 600;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
@@ -1317,7 +1342,7 @@ details summary {
 
 /* ---------- body tab ---------- */
 .bhero {
-  background: var(--blue);
+  background: var(--btn);
   color: var(--on);
   border-radius: 16px;
   padding: 16px;
@@ -1333,7 +1358,6 @@ details summary {
 }
 .bhero .k {
   font-size: 13px;
-  opacity: 0.85;
 }
 .bhero .big {
   font-size: clamp(30px, 8.6vw, 44px);
@@ -1343,7 +1367,6 @@ details summary {
 }
 .bhero .s {
   font-size: 13px;
-  opacity: 0.9;
 }
 .bck {
   padding: 12px 14px;
@@ -1421,9 +1444,11 @@ details summary {
 }
 .bsave {
   display: flex;
-  gap: 10px;
   align-items: center;
   margin-top: 12px;
+}
+.bsave .small:not(:empty) {
+  margin-left: 10px;
 }
 .bsave .primary {
   flex: 1;
@@ -1431,9 +1456,6 @@ details summary {
   font-size: 18px;
 }
 .bfood {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
   display: grid;
   gap: 8px;
   font-size: 14px;
@@ -1448,12 +1470,59 @@ details summary {
 .bh3:first-of-type {
   margin-top: 0;
 }
+#bd-weeks th,
+#bd-weeks td {
+  padding: 4px 5px;
+}
 #bd-weeks th:first-child,
 #bd-weeks td:first-child {
-  position: sticky;
-  left: 0;
-  background: var(--card);
+  padding-left: 0;
 }
-#bd-weeks td.fl {
-  text-align: left;
+#bd-weeks .num {
+  font-size: 18px;
+}
+#bd-weeks .off {
+  font-size: 15px;
+}
+#bd-weeks .wkb {
+  min-height: 44px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+#bd-weeks .wkb::before {
+  content: '';
+  display: inline-block;
+  margin: 0 8px 2px 2px;
+  border: 5px solid transparent;
+  border-left-color: var(--mute);
+  border-right-width: 0;
+}
+#bd-weeks .wkb[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+/* What belongs to the week above: no line between them. */
+#bd-weeks tr:has(+ .bad) td,
+#bd-weeks tr:has(+ .more) td {
+  border-bottom: 0;
+}
+#bd-weeks .bad td {
+  padding: 0 0 8px 15px;
+  font-weight: 600;
+}
+#bd-weeks .more div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 0 0 8px 15px;
+  font-size: 14px;
+}
+.blog {
+  margin: 0 0 12px;
+}
+@media (min-width: 620px) {
+  #bd-f > .bfields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }

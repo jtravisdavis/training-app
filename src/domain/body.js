@@ -215,6 +215,7 @@ export function createBody({
         w,
         r,
         ok: rateOk(r),
+        off: w == null ? '' : off(upTo),
         est: est(w, e),
         kcal: mean(k),
         p: mean(vals(m, e, 'p')),

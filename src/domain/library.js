@@ -141,6 +141,35 @@ export function info(ex) {
   return { m: {}, r: [8, 12] };
 }
 
+const isCardio = (ex) => !!info(ex).c;
+/** The muscle an exercise is mainly for, or null. */
+export function mainMuscle(ex) {
+  let top = null,
+    most = 0;
+  for (const [m, f] of Object.entries(info(ex).m || {}))
+    if (f > most) {
+      top = m;
+      most = f;
+    }
+  return top;
+}
+/** What could stand in for an exercise: the lifts for the same main muscle, most alike first, then the rest. */
+export function alike(ex) {
+  const pool = Object.keys(LIB).filter((n) => n !== ex && isCardio(n) === isCardio(ex));
+  if (isCardio(ex)) return { same: pool, other: [] };
+  const mine = info(ex).m || {},
+    main = mainMuscle(ex);
+  const apart = (n) => MUS.reduce((sum, m) => sum + Math.abs((mine[m] || 0) - (LIB[n].m[m] || 0)), 0);
+  const same = main ? pool.filter((n) => mainMuscle(n) === main) : [];
+  same.sort((a, b) => apart(a) - apart(b));
+  return { same, other: pool.filter((n) => !same.includes(n)) };
+}
+/** The whole library as [muscle, exercises] pairs, conditioning last. */
+export function byMuscle() {
+  const all = Object.keys(LIB);
+  return [...MUS.map((m) => [m, all.filter((n) => mainMuscle(n) === m)]), ['Cardio', all.filter(isCardio)]];
+}
+
 export const DEF_TPL = {
   days: [
     {

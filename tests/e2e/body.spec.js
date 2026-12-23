@@ -122,7 +122,7 @@ test('a DEXA and new targets typed on the phone reach the repository', async ({ 
   await expect(page.locator('#bd-dexa li')).toHaveCount(2);
   await page.locator('#bd-tg summary').click();
   await expect(page.locator('#bd-cf [name=kcal]')).toHaveValue('2500');
-  await expect(page.locator('#bd-padj')).toContainText('2026-12-07');
+  await expect(page.locator('#bd-padj')).toContainText('7 Dec 2026');
   await page.locator('#bd-cf [name=checkpointKg]').fill('85');
   await page.locator('#bd-cf button').click();
   await expect(page.locator('#bd-cmsg')).toContainText('Saved');

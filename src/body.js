@@ -8,13 +8,11 @@
 //   dexa/{date}      scans, added here or outside
 //   config/body      targets, edited here
 //   config/checkin   the lean-share adjustment, set at the weekly check-in, shown read-only
-import { esc, ymd, pd, add, num, LB } from './domain/util.js';
+import { esc, ymd, pd, add, short, dated, weekday, signed, num, LB } from './domain/util.js';
 import { createBody, isProblem } from './domain/body.js';
 
 const $ = (s) => document.querySelector(s);
 const f1 = (v, dp = 1) => (v == null || !isFinite(v) ? '–' : Number(v).toFixed(dp));
-/** A signed number, with a real minus sign so it lines up with the plus. */
-const signed = (v, dp) => (v > 0 ? '+' : v < 0 ? '−' : '') + f1(Math.abs(v), dp);
 const int = (v) => (v == null || !isFinite(v) ? '–' : Math.round(v).toLocaleString());
 const DAY_KEYS = ['w', 'steps', 'sleep', 'waist', 'cardio'];
 const TARGET_KEYS = ['kcal', 'protein', 'steps', 'checkpointKg', 'goalFfm'];
@@ -130,8 +128,7 @@ function renderChart(b) {
   for (let v = lo; v <= hi; v += step)
     g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`;
   for (let i = 0; i <= last; i += W < 520 ? 14 : 7) {
-    const d = pd(add(t.start, i));
-    g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--mute)">${d.getDate()}/${d.getMonth() + 1}</text>`;
+    g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--mute)">${short(add(t.start, i))}</text>`;
   }
   const ck = b.cfg.checkpointKg;
   if (ctx.phase().phase === 'Cut' && typeof ck === 'number' && ck >= lo && ck <= hi)
@@ -144,7 +141,7 @@ function renderChart(b) {
   g += t.pts
     .map(
       (p) =>
-        `<circle cx="${x(p.i)}" cy="${y(p.v)}" r="3.5" fill="var(--mute)" opacity=".7"><title>${esc(p.date)} ${f1(p.v)}</title></circle>`,
+        `<circle cx="${x(p.i)}" cy="${y(p.v)}" r="3.5" fill="var(--mute)" opacity=".7"><title>${esc(dated(p.date))} ${f1(p.v)}</title></circle>`,
     )
     .join('');
   if (t.line.length > 1)
@@ -156,10 +153,7 @@ function renderForm(b) {
   const d = days[date] || {},
     f = $('#bd-f').elements,
     isToday = date === ctx.today;
-  $('#bd-logt').textContent =
-    (isToday ? 'Log today' : 'Log') +
-    ' · ' +
-    pd(date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  $('#bd-logt').textContent = (isToday ? 'Log today' : 'Log') + ' · ' + weekday(date);
   const other = formDate !== date;
   // Never write over a box that is being typed in.
   const mine = (k) => other || (!touched.has(k) && document.activeElement !== f[k]);
@@ -187,23 +181,39 @@ function renderFood(b) {
   let h = i
     ? bar('kcal' + (i.type ? ` (${esc(i.type)} day)` : ''), i.kcal, kcalT) +
       bar('Protein g', i.p, c.protein) +
-      `<div class="small">Carbs ${int(i.c)} g · fat ${int(i.fat)} g. Food comes from the food log.</div>`
-    : '<div class="small">No food total for this day yet. It arrives from the food log the next morning.</div>';
+      `<div class="small">Carbs ${int(i.c)} g · fat ${int(i.fat)} g. Food comes from Ăn Gì.</div>`
+    : '<div class="small">No food total for this day yet. Ăn Gì sends it once a day, after the day has ended.</div>';
   if (c.steps) h += bar('Steps', steps, c.steps);
   $('#bd-food').innerHTML = h;
 }
 
+const openWeeks = new Set();
 function renderWeeks(b) {
-  const rows = b.weeks(date, 10),
-    below = ctx.belowFloor;
+  const below = ctx.belowFloor;
+  // Five columns fit a phone. The rest of a week opens under its row; a problem is always in view.
   let h =
-    '<thead><tr><th>Week of</th><th>Avg kg</th><th>Rate</th><th>Est fat</th><th>kcal</th><th>P g</th><th>Steps</th><th>Sleep</th><th>Energy use</th><th>Days</th><th>Flags</th></tr></thead><tbody>';
-  for (const r of rows) {
-    const d = pd(r.m),
-      fl = [...r.flags],
-      n = add(r.m, 6) < ctx.today ? below(r.m) : null;
-    if (n != null) fl.push(`Below floor (${n})`);
-    h += `<tr><td>${d.getDate()} ${d.toLocaleDateString(undefined, { month: 'short' })}</td><td class="num">${f1(r.w)}</td><td class="num ${r.ok == null ? '' : r.ok ? 'ok' : 'warn'}">${r.r == null ? '–' : (r.r > 0 ? '+' : '') + f1(r.r * 100, 2) + '%'}</td><td class="num">${r.est ? f1(r.est.pf * 100) + '%' : '–'}</td><td class="num">${int(r.kcal)}</td><td class="num">${int(r.p)}</td><td class="num">${r.steps == null ? '–' : f1(r.steps / 1000) + 'k'}</td><td class="num">${f1(r.sleep)}</td><td class="num">${int(r.tdee)}</td><td class="num">${r.nW}/${r.nK}</td><td class="fl">${esc(fl.join(', '))}</td></tr>`;
+    '<thead><tr><th>Week</th><th>Avg kg</th><th>Rate</th><th>kcal</th><th>Protein</th></tr></thead><tbody>';
+  for (const r of b.weeks(date, 10)) {
+    const n = add(r.m, 6) < ctx.today ? below(r.m) : null,
+      flags = n == null ? r.flags : [...r.flags, `Below floor (${n})`],
+      twoWeeks = flags.some((x) => /^(Slow|Fast)$/.test(x)),
+      bad = flags.filter((x) => isProblem(x) && !/^(Slow|Fast)$/.test(x)),
+      on = openWeeks.has(r.m);
+    h += `<tr><td><button type="button" class="wkb" data-m="${r.m}" aria-expanded="${on}" aria-label="Week of ${short(r.m)}, ${on ? 'show less' : 'show more'}">${short(r.m)}</button></td><td class="num">${f1(r.w)}</td><td class="num ${twoWeeks ? 'warn' : ''}">${r.r == null ? '–' : signed(r.r * 100, 2) + '%'}${r.off ? ` <span class="off">${r.off.toLowerCase()}</span>` : ''}</td><td class="num">${int(r.kcal)}</td><td class="num">${r.p == null ? '–' : int(r.p) + ' g'}</td></tr>`;
+    if (bad.length) h += `<tr class="bad"><td colspan="5" class="warn">${esc(bad.join(' · '))}</td></tr>`;
+    if (on) {
+      const info = flags.filter((x) => !isProblem(x)),
+        more = [
+          r.est && `Est. fat ${f1(r.est.pf * 100)}%`,
+          r.steps != null && `Steps ${f1(r.steps / 1000)}k`,
+          r.sleep != null && `Sleep ${f1(r.sleep)} h`,
+          r.tdee != null && `Energy use ${int(r.tdee)} kcal`,
+          `Weigh-ins ${r.nW}`,
+          `Food days ${r.nK}`,
+          ...info.filter((x) => !/weigh-ins/.test(x)),
+        ].filter(Boolean);
+      h += `<tr class="more"><td colspan="5"><div>${more.map((x) => `<span>${esc(x)}</span>`).join('')}</div></td></tr>`;
+    }
   }
   $('#bd-weeks').innerHTML = h + '</tbody>';
 }
@@ -215,7 +225,7 @@ function renderScans() {
       .reverse()
       .map(
         (x) =>
-          `<li><div class="row"><span>${esc(x.date)}</span><span class="small">${f1((x.fat / x.w) * 100)}% fat</span></div><span class="num">${f1(x.w)} kg · fat ${f1(x.fat)} · fat-free ${f1(x.ffm)}</span></li>`,
+          `<li><div class="row"><span>${esc(dated(x.date))}</span><span class="small">${f1((x.fat / x.w) * 100)}% fat</span></div><span class="num">${f1(x.w)} kg · fat ${f1(x.fat)} · fat-free ${f1(x.ffm)}</span></li>`,
       )
       .join('') || '<li class="small">No DEXA yet.</li>';
   const list = Object.entries(inbody)
@@ -226,7 +236,7 @@ function renderScans() {
       .slice(0, allScans ? list.length : 5)
       .map(
         (x) =>
-          `<li><div class="row"><span>${esc(x.date)}${x.time ? ' ' + esc(x.time) : ''}</span><span class="small">${x.score == null ? '' : 'score ' + esc(x.score)}</span></div><span class="num">${f1(x.w)} kg · fat ${f1(x.pbf)}% · muscle ${f1(x.smm)} · water ${f1(x.tbw)}</span>${
+          `<li><div class="row"><span>${esc(dated(x.date))}${x.time ? ', ' + esc(x.time) : ''}</span><span class="small">${x.score == null ? '' : 'score ' + esc(x.score)}</span></div><span class="num">${f1(x.w)} kg · fat ${f1(x.pbf)}% · muscle ${f1(x.smm)} · water ${f1(x.tbw)}</span>${
             x.lean
               ? `<div class="small">Lean kg: arms L ${f1(x.lean.la, 2)} R ${f1(x.lean.ra, 2)} · trunk ${f1(x.lean.tr)} · legs L ${f1(x.lean.ll, 2)} R ${f1(x.lean.rl, 2)}</div>`
               : ''
@@ -244,8 +254,10 @@ function renderTargets() {
     for (const k of TARGET_KEYS) f[k].value = cfg[k] ?? '';
   const p = Number(checkin.pAdj) || 0;
   $('#bd-padj').textContent =
-    `Lean share adjustment: ${p > 0 ? '+' : ''}${f1(p, 2)}` +
-    (checkin.date ? `, set at the check-in on ${checkin.date}.` : '. It is set at the weekly check-in.');
+    `Lean share adjustment: ${signed(p, 2)}` +
+    (checkin.date
+      ? `, set at the check-in on ${dated(checkin.date)}.`
+      : '. It is set at the weekly check-in.');
 }
 
 /** Draw the tab. A box in the entry form is left alone while it holds unsaved typing. */
@@ -253,6 +265,8 @@ export function renderBody() {
   if (!started) return;
   const b = model();
   $('#bd-date').value = date;
+  $('#bd-date').max = ctx.today;
+  $('#bd-next').disabled = date >= ctx.today;
   renderHero(b);
   renderCk(b);
   $('#bd-flags').innerHTML = b
@@ -274,7 +288,7 @@ function go(d) {
   if (!/^\d{4}-\d\d-\d\d$/.test(d)) return;
   saveDay(true);
   touched.clear();
-  date = d;
+  date = d > ctx.today ? ctx.today : d;
   renderBody();
 }
 
@@ -460,6 +474,13 @@ export function startBody(store, c) {
 
   $('#bd-prev').addEventListener('click', () => go(add(date, -1)));
   $('#bd-next').addEventListener('click', () => go(add(date, 1)));
+  $('#bd-weeks').addEventListener('click', (e) => {
+    const m = e.target.closest('button[data-m]')?.dataset.m;
+    if (!m) return;
+    if (!openWeeks.delete(m)) openWeeks.add(m);
+    renderWeeks(model());
+    $(`#bd-weeks [data-m="${m}"]`).focus();
+  });
   $('#bd-date').addEventListener('change', (e) => go(e.target.value || ctx.today));
   $('#bd-f').addEventListener('input', (e) => {
     touched.add(e.target.name);

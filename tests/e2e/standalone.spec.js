@@ -178,7 +178,7 @@ test('restores sessions from a JSON backup file after showing what is in it', as
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(backup)),
   });
-  await expect(page.locator('#b-restx')).toContainText('2 sessions from Dec 8 2026 to Dec 11 2026');
+  await expect(page.locator('#b-restx')).toContainText('2 sessions from 8 Dec 2026 to 11 Dec 2026');
   await page.locator('#b-restgo').click();
   await expect(page.locator('#b-msg')).toHaveText('Restored 2 sessions.');
   await page.goto('/#today');

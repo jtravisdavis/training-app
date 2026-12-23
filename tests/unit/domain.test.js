@@ -1,6 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { ymd, pd, add, monday, fmt, num, slug, e1, esc } from '../../src/domain/util.js';
-import { info, MUS, DEF_TPL, BANDS } from '../../src/domain/library.js';
+import {
+  ymd,
+  pd,
+  add,
+  monday,
+  short,
+  dated,
+  weekday,
+  signed,
+  fmt,
+  num,
+  slug,
+  e1,
+  esc,
+} from '../../src/domain/util.js';
+import { info, MUS, DEF_TPL, BANDS, LIB, alike, byMuscle } from '../../src/domain/library.js';
 import {
   setTxt,
   cardioTxt,
@@ -151,5 +165,48 @@ describe('spoken sets', () => {
   it('refuses nonsense', () => {
     expect(p('hello there')).toBeNull();
     expect(p('54 for 600')).toBeNull();
+  });
+});
+
+describe('one way to write a date and a change', () => {
+  it('writes dates the same on every phone, whatever its region', () => {
+    expect(short('2026-12-05')).toBe('5 Dec');
+    expect(dated('2026-12-05')).toBe('5 Dec 2026');
+    expect(weekday('2026-12-05')).toBe('Sat 5 Dec');
+  });
+  it('signs a change with a real minus, and leaves zero without a sign', () => {
+    expect(signed(3.94)).toBe('+3.9');
+    expect(signed(-0.557, 2)).toBe('−0.56');
+    expect(signed(-0.5, 2)).toBe('−0.50');
+    expect(signed(0)).toBe('0');
+    expect(signed(-0.01)).toBe('0');
+  });
+});
+
+describe('finding an exercise in the list', () => {
+  const top = (ex) => Object.entries(info(ex).m).sort((a, b) => b[1] - a[1])[0][0];
+  it('puts the lifts for the same muscle first, the most alike at the top', () => {
+    const { same, other } = alike('T-bar row');
+    expect(same.every((x) => top(x) === 'Upper back')).toBe(true);
+    // Another row trains the same four muscles; a shrug only the first of them.
+    expect(info(same[0]).m).toEqual(info('T-bar row').m);
+    expect(same.indexOf('Seated row')).toBeLessThan(same.indexOf('Kelso shrug'));
+    expect(same).not.toContain('T-bar row');
+    expect(other).toContain('Smith incline press');
+    expect(new Set([...same, ...other]).size).toBe(Object.keys(LIB).filter((x) => !LIB[x].c).length - 1);
+  });
+  it('swaps conditioning for conditioning only', () => {
+    expect(alike('Zone 2')).toEqual({ same: ['Norwegian 4x4'], other: [] });
+  });
+  it('still offers every lift for one that is not in the library', () => {
+    const { same, other } = alike('Mystery machine');
+    expect(same).toEqual([]);
+    expect(other).toHaveLength(Object.keys(LIB).filter((x) => !LIB[x].c).length);
+  });
+  it('groups the whole library by muscle, with every exercise in one place', () => {
+    const g = byMuscle();
+    expect(g.map(([m]) => m)).toEqual([...MUS, 'Cardio']);
+    expect(g.flatMap(([, x]) => x).sort()).toEqual(Object.keys(LIB).sort());
+    expect(g.find(([m]) => m === 'Glutes')[1]).toEqual(['Hip thrust']);
   });
 });

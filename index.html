@@ -24,7 +24,7 @@
       <a href="#today">Today</a><a href="#week">Week</a><a href="#body" id="tab-body" hidden>Body</a
       ><a href="#progress">Progress</a><a href="#coach">Coach</a><a href="#plan">Plan</a>
     </nav>
-    <div class="wrap">
+    <main class="wrap">
       <div class="banner" id="banner"></div>
 
       <section class="view" id="v-today">
@@ -100,7 +100,7 @@
             <div class="card">
               <div class="row">
                 <h2 style="margin: 0">Floor</h2>
-                <div class="dots" id="w-dots" aria-label="Last 8 weeks"></div>
+                <div class="dots" id="w-dots" role="img" aria-label="Last 8 weeks"></div>
               </div>
               <div id="w-floor" style="margin-top: 6px"></div>
               <div class="strip" id="w-strip"></div>
@@ -108,9 +108,6 @@
             </div>
             <div class="card">
               <h2>Sessions</h2>
-              <p class="small" style="margin: -4px 0 6px">
-                Copied to the Physique log every morning at 04:39 (session and anchor top sets).
-              </p>
               <ul class="hist" id="w-sess"></ul>
               <button id="w-copy" style="margin-top: 10px; width: 100%">Copy week summary for Claude</button>
             </div>
@@ -149,8 +146,9 @@
             <div class="vol" id="w-vol"></div>
             <div id="w-q" class="small" style="margin-top: 10px"></div>
             <p class="small" style="margin: 10px 0 0">
-              Direct 1.0, strong secondary 0.5, weak secondary 0.25. Shaded band is the phase range; the black
-              tick is what the plan prescribes.
+              Direct 1.0, strong secondary 0.5, weak secondary 0.25. The shaded band is the phase range and
+              the upright line is the plan for the whole week. Red is under both the band and the plan up to
+              yesterday.
             </p>
           </div>
         </div>
@@ -171,6 +169,32 @@
             ›
           </button>
         </div>
+        <div class="card blog">
+          <h2 id="bd-logt">Log today</h2>
+          <form id="bd-f" autocomplete="off">
+            <div class="bfields">
+              <label>Weight kg<input name="w" inputmode="decimal" /></label>
+              <label>Steps<input name="steps" inputmode="numeric" /></label>
+              <label>Sleep h<input name="sleep" inputmode="decimal" /></label>
+              <label>Waist cm<input name="waist" inputmode="decimal" placeholder="weekly" /></label>
+            </div>
+            <p class="small" id="bd-scan" style="margin: 8px 0 0" hidden></p>
+            <details style="margin-top: 6px">
+              <summary>Cardio, travel, notes</summary>
+              <div class="bfields">
+                <label>Cardio min<input name="cardio" inputmode="numeric" /></label>
+              </div>
+              <label class="bcheck"><input type="checkbox" name="travel" /> Travel day (maintenance)</label>
+              <label style="margin-top: 10px"
+                >Notes: salt, carbs, sauna, alcohol, sick<textarea name="note" rows="2"></textarea>
+              </label>
+            </details>
+            <div class="bsave">
+              <button class="primary" type="submit" id="bd-save">Save day</button
+              ><span class="small" id="bd-msg" role="status"></span>
+            </div>
+          </form>
+        </div>
         <div class="bhero" id="bd-hero" aria-label="Summary"></div>
         <div class="card bck" id="bd-ck" hidden></div>
         <div class="bflags" id="bd-flags"></div>
@@ -187,32 +211,7 @@
               </p>
             </div>
             <div class="card">
-              <h2 id="bd-logt">Log today</h2>
-              <form id="bd-f" autocomplete="off">
-                <div class="bfields">
-                  <label>Weight kg<input name="w" inputmode="decimal" /></label>
-                  <label>Steps<input name="steps" inputmode="numeric" /></label>
-                  <label>Sleep h<input name="sleep" inputmode="decimal" /></label>
-                  <label>Waist cm<input name="waist" inputmode="decimal" placeholder="weekly" /></label>
-                </div>
-                <p class="small" id="bd-scan" style="margin: 8px 0 0" hidden></p>
-                <details style="margin-top: 6px">
-                  <summary>Cardio, travel, notes</summary>
-                  <div class="bfields">
-                    <label>Cardio min<input name="cardio" inputmode="numeric" /></label>
-                  </div>
-                  <label class="bcheck"
-                    ><input type="checkbox" name="travel" /> Travel day (maintenance)</label
-                  >
-                  <label style="margin-top: 10px"
-                    >Notes: salt, carbs, sauna, alcohol, sick<textarea name="note" rows="2"></textarea>
-                  </label>
-                </details>
-                <div class="bsave">
-                  <button class="primary" type="submit" id="bd-save">Save day</button
-                  ><span class="small" id="bd-msg" role="status"></span>
-                </div>
-              </form>
+              <h2>Food and steps</h2>
               <div class="bfood" id="bd-food"></div>
             </div>
           </div>
@@ -221,9 +220,9 @@
               <h2>Weeks</h2>
               <div class="scroll"><table id="bd-weeks"></table></div>
               <p class="small" style="margin: 8px 0 0">
-                Monday to Sunday. Averages need 3 weigh-ins. The rate is the trend of the 21 days up to that
-                week's end. Slow or Fast shows only after two weeks off target, and travel weeks do not count.
-                Energy use needs 14 logged food days in 3 weeks.
+                Monday to Sunday. Tap a week for the rest of it. Averages need 3 weigh-ins. The rate is the
+                trend of the 21 days up to that week's end: red means off target two weeks running, and travel
+                weeks do not count. Energy use needs 14 logged food days in 3 weeks.
               </p>
             </div>
             <div class="card">
@@ -283,10 +282,10 @@
               </div>
               <div class="anch" id="p-anch" style="margin-top: 10px"></div>
               <p class="small" style="margin: 10px 0 0">
-                Last 6 months, each lift on its own scale. Best set e1RM per session (Epley). Change is the
-                last 4 weeks against the 4 before. Two of three anchors down more than 5% is the lean-loss
-                flag.
+                Last 6 months, each lift on its own scale. The number is the best set e1RM (Epley), averaged
+                over the last 4 weeks. The tag is the last 3 sessions, as in Plan lifts.
               </p>
+              <p class="small" id="p-lean" style="margin: 8px 0 0"></p>
             </div>
             <div class="card" style="order: 4">
               <h2>Exercise history</h2>
@@ -377,8 +376,7 @@
           <h1>Weekly plan</h1>
           <span class="small" id="pl-sub"
             >Fixed template. Edits apply from the next session. SS links an exercise to the next one as a
-            superset. Keep the names Push, Pull, Legs heavy and Legs light: the Physique log sync reads
-            them.</span
+            superset.</span
           >
         </header>
         <div class="cols">
@@ -515,7 +513,7 @@
           ><button type="button" class="primary" id="pl-save2">Save</button>
         </div>
       </section>
-    </div>
+    </main>
     <button type="button" class="timer" id="timer">Rest</button>
     <button type="button" class="upd" id="sa-upd" hidden>Update ready. Tap to reload.</button>
     <div class="toast" id="toast" role="status"><span></span><button type="button">Undo</button></div>

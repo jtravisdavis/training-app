@@ -21,9 +21,23 @@ export const monday = (s) => {
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return ymd(d);
 };
-export const short = (s) => pd(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+// Dates read the same on every phone: day, then month as a word. The region of a phone set to US English would
+// otherwise mix "Dec 5", "5/12" and "2026-12-05" on one screen.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** 5 Dec */
+export const short = (s) => pd(s).getDate() + ' ' + MONTHS[pd(s).getMonth()];
+/** 5 Dec 2026 */
+export const dated = (s) => short(s) + ' ' + pd(s).getFullYear();
+/** Sat 5 Dec */
+export const weekday = (s) => DAYS[pd(s).getDay()] + ' ' + short(s);
 export const fmt = (v, dp = 1) =>
   v == null || !isFinite(v) ? '–' : Number(v).toFixed(dp).replace(/\.0$/, '');
+/** A change: +3.9, −0.56 with a real minus sign, or 0 without one. */
+export const signed = (v, dp = 1) => {
+  const t = fmt(Math.abs(v), dp);
+  return Number(t) ? (v < 0 ? '−' : '+') + t : t;
+};
 export const num = (v) => {
   if (v == null || v === '') return null;
   const n = Number(String(v).replace(',', '.'));
