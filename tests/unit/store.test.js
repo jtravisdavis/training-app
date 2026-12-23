@@ -4,6 +4,21 @@ import { createStore } from '../../src/platform/store.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+/** localStorage, small enough to copy: `from` starts it with what another one held at that moment. */
+function memStorage(from) {
+  const m = new Map(from ? from.entries() : []);
+  return {
+    entries: () => [...m],
+    get length() {
+      return m.size;
+    },
+    key: (i) => [...m.keys()][i] ?? null,
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => void m.set(k, String(v)),
+    removeItem: (k) => void m.delete(k),
+  };
+}
+
 describe('local store', () => {
   it('keeps documents across a restart', async () => {
     const indexedDB = new IDBFactory();
@@ -72,5 +87,76 @@ describe('local store', () => {
     await s.kv.set('k', 1);
     expect(s.records()).toHaveLength(1);
     expect(await s.kv.get('k')).toBe(1);
+  });
+
+  describe('when the app closes before the database has finished writing', () => {
+    it('brings the change back, still marked as unsent', async () => {
+      const storage = memStorage();
+      const a = await createStore({ indexedDB: new IDBFactory(), storage, now: () => 100 });
+      const writing = a.put('setups/gym-row', { t: 'Pin 4' });
+      // The page is gone at this instant: nothing reached the database.
+      const left = memStorage(storage);
+      const indexedDB = new IDBFactory();
+      const b = await createStore({ indexedDB, storage: left });
+      expect(b.record('setups/gym-row')).toMatchObject({ data: { t: 'Pin 4' }, dirty: true, m: 100 });
+      // From there it is in the database like any other document, and the spare copy is gone.
+      await expect.poll(() => left.length).toBe(0);
+      const c = await createStore({ indexedDB, storage: left });
+      expect(c.record('setups/gym-row')).toMatchObject({ data: { t: 'Pin 4' }, dirty: true });
+      await writing;
+    });
+
+    it('keeps the last of two quick changes, even within one millisecond', async () => {
+      const indexedDB = new IDBFactory();
+      const storage = memStorage();
+      const a = await createStore({ indexedDB, storage, now: () => 100 });
+      await a.put('config/vo2', { list: [] });
+      const writing = a.put('config/vo2', { list: [38] });
+      const left = memStorage(storage);
+      await writing;
+      const older = new IDBFactory();
+      const seed = await createStore({ indexedDB: older, storage: memStorage(), now: () => 100 });
+      await seed.put('config/vo2', { list: [] });
+      const b = await createStore({ indexedDB: older, storage: left });
+      expect(b.record('config/vo2').data).toEqual({ list: [38] });
+    });
+
+    it('never puts an old change over a newer document', async () => {
+      const storage = memStorage();
+      const a = await createStore({ indexedDB: new IDBFactory(), storage, now: () => 100 });
+      const writing = a.put('sessions/a', { n: 'old' });
+      const left = memStorage(storage);
+      await writing;
+      const indexedDB = new IDBFactory();
+      const other = await createStore({ indexedDB, storage: memStorage(), now: () => 200 });
+      await other.put('sessions/a', { n: 'new' });
+      const b = await createStore({ indexedDB, storage: left });
+      expect(b.record('sessions/a').data).toEqual({ n: 'new' });
+      expect(left.length).toBe(0);
+    });
+  });
+
+  it('leaves no spare copies once a write is done, and makes none for data that came from the backup', async () => {
+    const storage = memStorage();
+    const s = await createStore({ indexedDB: new IDBFactory(), storage });
+    s.put('sessions/a', { n: 1 });
+    await s.put('sessions/a', { n: 2 });
+    expect(storage.length).toBe(0);
+    const pulling = s.put('sessions/b', { n: 1 }, { remote: true, m: 50 });
+    expect(storage.length).toBe(0);
+    await pulling;
+  });
+
+  it('still saves when the spare copy cannot be written or read', async () => {
+    const full = memStorage(
+      [['tl-w|sessions/x', '{broken']].reduce((s, [k, v]) => (s.setItem(k, v), s), memStorage()),
+    );
+    full.setItem = () => {
+      throw new Error('QuotaExceededError');
+    };
+    const indexedDB = new IDBFactory();
+    const s = await createStore({ indexedDB, storage: full });
+    await s.put('sessions/a', { n: 1 });
+    expect((await createStore({ indexedDB, storage: full })).record('sessions/a').data).toEqual({ n: 1 });
   });
 });

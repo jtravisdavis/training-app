@@ -1283,9 +1283,24 @@ $('#t-list').addEventListener('click', (e) => {
   }
   if (act === 'log') logSet(el, i);
 });
-// Tapping a number selects it, so typing replaces it instead of adding digits to it.
+// Tapping a number selects it, so typing replaces it instead of adding digits to it. Safari puts the cursor
+// back at the end of the tap, which drops the selection, so there the first tap in a box selects once more.
+const NUMS = '.entry .stp input, .ed input, .entry input[inputmode]';
+let tapped = null;
 $('#t-list').addEventListener('focusin', (e) => {
-  if (e.target.matches('.entry .stp input, .ed input, .entry input[inputmode]')) e.target.select();
+  if (e.target.matches(NUMS)) e.target.select();
+});
+$('#t-list').addEventListener('pointerdown', (e) => {
+  tapped = e.target.matches(NUMS) && e.target !== document.activeElement ? e.target : null;
+});
+$('#t-list').addEventListener('click', (e) => {
+  const box = tapped;
+  tapped = null;
+  if (!box || e.target !== box) return;
+  // After the browser has handled the tap itself. A selection someone made by dragging is left alone.
+  setTimeout(() => {
+    if (document.activeElement === box && box.selectionStart === box.selectionEnd) box.select();
+  });
 });
 const CARDIO_F = ['mode', 'rounds', 'peak', 'rec', 'min', 'hr'];
 const cardioKey = (it) => 'cardio|' + draft.id + '|' + it.ex;

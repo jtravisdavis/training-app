@@ -196,6 +196,36 @@ test.describe('typed entries', () => {
     expect(gh.read('days/2026-12.json')[TODAY]).toMatchObject({ steps: 9500 });
   });
 
+  test('a setup note survives the app closing before the database has written it', async ({ page, gh }) => {
+    await connect(page);
+    await page.goto('/#today');
+    const c = page.locator('#v-today .ex[data-i="0"]');
+    await c.locator('[data-act=more]').click();
+    await c.locator('[data-f=setup]').fill('Pin 4');
+    // A busy database, as on a slow phone: the note waits its turn behind other writes when the page goes away.
+    const back = page.waitForEvent('load');
+    await page.evaluate(() => {
+      const r = indexedDB.open('training', 1);
+      r.onsuccess = () => {
+        const docs = r.result.transaction('docs', 'readwrite').objectStore('docs');
+        for (let i = 0; i < 3000; i++)
+          docs.put({ path: 'busy/' + i, data: { t: 'x'.repeat(200) }, m: 1, dirty: false });
+        document
+          .querySelector('#v-today .ex[data-i="0"] [data-f=setup]')
+          .dispatchEvent(new Event('change', { bubbles: true }));
+        location.reload();
+      };
+    });
+    await back;
+    await expect(c.locator('.setl')).toHaveText('Pin 4');
+    // It was never uploaded either, so the backup has to get it now.
+    await expect
+      .poll(() => (gh.files.has('setups.json') ? JSON.stringify(gh.read('setups.json')) : ''), {
+        timeout: 15_000,
+      })
+      .toContain('Pin 4');
+  });
+
   test('plan settings survive a tap on another plan button, travel mode and a reload', async ({ page }) => {
     await page.goto('/#plan');
     await page.locator('#s-rest').fill('150');

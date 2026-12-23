@@ -8,6 +8,7 @@
 const DB_NAME = 'training';
 const DOCS = 'docs';
 const KV = 'kv';
+const SPARE = 'tl-w|';
 
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
@@ -43,7 +44,11 @@ const txDone = (tx) =>
  * @typedef {{path:string, data:object, m:number, dirty:boolean}} Rec
  */
 
-export async function createStore({ indexedDB = globalThis.indexedDB, now = () => Date.now() } = {}) {
+export async function createStore({
+  indexedDB = globalThis.indexedDB,
+  storage = globalThis.localStorage,
+  now = () => Date.now(),
+} = {}) {
   /** @type {Map<string, Rec>} */
   const recs = new Map();
   /** @type {Map<string, any>} */
@@ -62,6 +67,38 @@ export async function createStore({ indexedDB = globalThis.indexedDB, now = () =
     // Private browsing or a locked-down browser: keep working in memory and say so in the UI.
     idb = null;
     persistent = false;
+  }
+
+  // A database write takes a moment, and the browser drops it if the app closes in that moment. So every
+  // change made here is first put in localStorage, which is written at once, and taken out again when the
+  // database has it. What is still there at the next start is a change the database never got.
+  function keepSpare(path) {
+    const text = JSON.stringify(recs.get(path));
+    try {
+      storage.setItem(SPARE + path, text);
+    } catch {
+      /* full or not allowed: the database write alone has to do */
+    }
+    return text;
+  }
+  function dropSpare(path, text) {
+    try {
+      if (text === undefined || storage.getItem(SPARE + path) === text) storage.removeItem(SPARE + path);
+    } catch {
+      /* nothing was kept */
+    }
+  }
+  function readSpares() {
+    const out = [];
+    try {
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key.startsWith(SPARE)) out.push([key.slice(SPARE.length), storage.getItem(key)]);
+      }
+    } catch {
+      /* no localStorage here */
+    }
+    return out;
   }
 
   const colOf = (path) => path.slice(0, path.lastIndexOf('/'));
@@ -109,14 +146,17 @@ export async function createStore({ indexedDB = globalThis.indexedDB, now = () =
   /** Write a document. `remote` marks data that came from the data repository (already synced). */
   async function put(path, data, { remote = false, m = now() } = {}) {
     recs.set(path, { path, data: clone(data), m, dirty: !remote });
+    const spare = idb && !remote ? keepSpare(path) : null;
     notify(path);
     await persist(path);
+    if (spare) dropSpare(path, spare);
     for (const cb of changeSubs) cb(path, { local: !remote });
   }
 
   async function remove(path, { remote = false } = {}) {
     if (!recs.has(path)) return;
     recs.delete(path);
+    dropSpare(path);
     notify(path);
     await persist(path);
     for (const cb of changeSubs) cb(path, { local: !remote });
@@ -152,6 +192,22 @@ export async function createStore({ indexedDB = globalThis.indexedDB, now = () =
       onSnapshot: (cb) => subscribe(colSubs, col, cb, () => colSnap(col)),
     }),
   };
+
+  for (const [path, text] of idb ? readSpares() : []) {
+    let r = null;
+    try {
+      r = JSON.parse(text);
+    } catch {
+      /* unreadable: drop it below */
+    }
+    if (r?.data && !(recs.get(path)?.m > r.m)) {
+      recs.set(path, { path, data: r.data, m: r.m, dirty: true });
+      persist(path).then(
+        () => dropSpare(path, text),
+        () => {}, // still in localStorage, so the next start tries again
+      );
+    } else dropSpare(path, text);
+  }
 
   const kv = {
     async get(key) {

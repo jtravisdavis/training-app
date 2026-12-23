@@ -55,6 +55,8 @@ for (const [w, h] of PHONES)
     const n = await page.locator('#v-today .ex').count();
     for (let i = 0; i < n; i++) {
       const see = async (set) => {
+        // After a set the app may scroll to the superset partner in the next frame. Let it finish first.
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         await card(page, i).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
         const b = await box(log(page, i));
         expect(b.bottom, `exercise ${i + 1}, set ${set}`).toBeLessThanOrEqual(tabs);
@@ -182,10 +184,34 @@ test('the message about the last set is gone once the next one is logged', async
   await expect(page.locator('#toast')).toBeHidden({ timeout: 1000 });
 });
 
+const picked = (box) => box.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd));
+
 test('tapping a number box selects it, so typing replaces the number', async ({ page }) => {
   await ready(page, 375, 647);
   const kg = card(page, 4).locator('[data-f=kg]');
   await kg.click();
+  await expect.poll(() => picked(kg)).toBe('20');
   await page.keyboard.type('24');
   await expect(kg).toHaveValue('24');
+  // A second tap in the same box is for placing the cursor, not for selecting everything again.
+  await kg.click();
+  await page.waitForTimeout(50);
+  expect(await picked(kg)).toBe('');
 });
+
+// Safari puts the cursor back where the finger was once the tap is over, which drops the selection. When in the
+// tap that happens differs by version, so both moments are played here in every browser.
+for (const moment of ['mouseup', 'click'])
+  test(`the number stays selected when the browser moves the cursor on ${moment}`, async ({ page }) => {
+    await ready(page, 375, 647);
+    await page.evaluate((moment) => {
+      window.addEventListener(moment, (e) => {
+        if (!e.defaultPrevented && e.target.matches('input')) e.target.setSelectionRange(1, 1);
+      });
+    }, moment);
+    const kg = card(page, 4).locator('[data-f=kg]');
+    await kg.click();
+    await expect.poll(() => picked(kg)).toBe('20');
+    await page.keyboard.type('24');
+    await expect(kg).toHaveValue('24');
+  });
