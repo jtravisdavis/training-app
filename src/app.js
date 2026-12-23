@@ -1,6 +1,6 @@
 import { use, loadHistory, standalone } from './platform/index.js';
 import { initStandalone, syncLine } from './standalone.js';
-import { renderBody, startBody, bodyBackup, restoreBody } from './body.js';
+import { renderBody, startBody, bodyNewDay, bodyBackup, restoreBody } from './body.js';
 import { esc, pad, ymd, pd, add, monday, short, fmt, num, mean, slug, e1, LB } from './domain/util.js';
 import { MUS, LIB, info, DEF_TPL, KITS, MIN, GYMS, ANCH, BANDS, WD } from './domain/library.js';
 import {
@@ -28,7 +28,8 @@ let db = null,
   setups = {},
   hist = [],
   view = 'today';
-const today = ymd(new Date());
+// The training day. It moves on while the app stays open: see rollDay().
+let today = ymd(new Date());
 let wd = today,
   editSet = null;
 let wk = monday(today),
@@ -44,6 +45,24 @@ function ls(k, v) {
   } catch (e) {
     return null;
   }
+}
+// Typed but not saved yet. Kept on this phone, so a redraw, another day or a restart cannot lose it.
+const typed = (() => {
+  try {
+    const o = JSON.parse(ls('typed') || '{}') || {};
+    for (const k of Object.keys(o)) if (!(Date.now() - o[k].t < 30 * 864e5)) delete o[k];
+    return o;
+  } catch (e) {
+    return {};
+  }
+})();
+const typedOf = (k) => typed[k]?.v;
+function keepTyped(k, v) {
+  if (v == null) {
+    if (!(k in typed)) return;
+    delete typed[k];
+  } else typed[k] = { v, t: Date.now() };
+  ls('typed', JSON.stringify(typed));
 }
 function banner(t) {
   const b = $('#banner');
@@ -382,7 +401,7 @@ function setTravel(patch) {
   if (wd === today && !curSession()) {
     dayPick = null;
     draft = null;
-    ent = {};
+    resetEnt();
   }
   render();
 }
@@ -419,11 +438,18 @@ let draft = null,
   ent = {},
   scrollTo = null,
   undoSnap = null;
+/** A stored session opened for editing, with any note that was typed but not saved yet. */
+function opened(s) {
+  const d = structuredClone(s),
+    n = typedOf('note|' + s.id);
+  if (n != null) d.note = n;
+  return d;
+}
 function ensureDraft() {
   const s = curSession();
   if (draft && draft.id === curId() && (s || draft.kit === (MIN[dayPick] ? kit : null))) return;
   if (s) {
-    draft = structuredClone(s);
+    draft = opened(s);
     return;
   }
   draft = {
@@ -438,13 +464,22 @@ function ensureDraft() {
       sets: [],
       ...(p.ss ? { ss: 1 } : {}),
     })),
-    note: '',
+    note: typedOf('note|' + curId()) || '',
   };
 }
 const planOf = (it) => it.plan || { sets: 2, r: (info(it.ex).r || [8, 12]).join('-') };
 const isDone = (it) => (info(it.ex).c ? !!it.cardio : it.sets.length >= planOf(it).sets);
+// What stands in the entry boxes, by exercise (and its count, when a day has it twice), so that removing or
+// adding another exercise does not disturb it.
+function entKey(it, i) {
+  return draft.id + '|' + it.ex + '|' + draft.items.slice(0, i).filter((x) => x.ex === it.ex).length;
+}
+/** Work the suggested numbers out again, but leave alone what was typed. */
+function resetEnt() {
+  for (const k of Object.keys(ent)) if (!ent[k].typed) delete ent[k];
+}
 function entOf(it, i) {
-  const k = draft.id + '|' + i + '|' + it.ex;
+  const k = entKey(it, i);
   if (ent[k]) return ent[k];
   const pl = planOf(it),
     last = lastPerf(it.ex, draft.gym, draft.id),
@@ -609,21 +644,20 @@ function card(it, i, isNext) {
   const I = info(it.ex),
     plan = planOf(it),
     menu = menuI === i ? ' on' : '';
-  const ssl = ssLabel(i),
+  const swapOpts = Object.keys(LIB)
+      .filter((n) => !!LIB[n].c === !!I.c && n !== it.ex)
+      .map((n) => `<option>${esc(n)}</option>`)
+      .join(''),
+    ssl = ssLabel(i),
     pi = partner(i),
     head = (
       sub,
     ) => `<div class="top"><div><h3>${ssl ? `<span class="tag blue">${ssl}</span> ` : ''}${esc(it.ex)}</h3>${ssl ? `<div class="small">Superset with ${esc(draft.items[pi].ex)}: alternate sets, rest after the pair</div>` : ''}<div class="tgt">${sub}</div></div><button type="button" class="more" data-act="more" aria-expanded="${menuI === i}" aria-label="Options for ${esc(it.ex)}">⋯</button></div>
-   <div class="menu${menu}"><select data-f="swap" aria-label="Swap exercise"><option value="">Swap for…</option>${Object.keys(
-     LIB,
-   )
-     .filter((n) => !!LIB[n].c === !!I.c && n !== it.ex)
-     .map((n) => `<option>${esc(n)}</option>`)
-     .join('')}</select><button type="button" data-act="rm">Remove from today</button></div>`;
+   <div class="menu${menu}"><select data-f="swap" aria-label="Swap exercise"><option value="">Swap for…</option>${swapOpts}</select><button type="button" data-act="rm">Remove from today</button>${it.sets.length ? `<select data-f="rename" aria-label="Move the logged sets to another exercise"><option value="">Logged on the wrong lift? Move sets to…</option>${swapOpts}</select>` : ''}</div>`;
   if (I.c) {
-    const c = it.cardio || {},
+    const c = { ...it.cardio, ...typedOf(cardioKey(it)) },
       v4 = it.ex === 'Norwegian 4x4',
-      fb = it.cardio ? cardioFb(it.ex, c) : null,
+      fb = it.cardio ? cardioFb(it.ex, it.cardio) : null,
       prev = lastCardio(it.ex, draft.id),
       inp = (f, lab, val, mode) =>
         `<label class="fld"><span class="small">${lab}</span><input data-f="${f}" ${mode ? 'inputmode="numeric"' : ''} value="${esc(val ?? '')}"></label>`;
@@ -683,7 +717,9 @@ function bump(k) {
     localStorage.setItem('tl-' + k, String((+localStorage.getItem('tl-' + k) || 0) + 1));
   } catch (e) {}
 }
-function save() {
+/** Write the open session. Any change except the one Undo belongs to makes that Undo out of date. */
+function save(undoable = false) {
+  if (!undoable) dropUndo();
   const d = structuredClone(draft),
     id = d.id;
   delete d.id;
@@ -692,15 +728,21 @@ function save() {
   p[id] = d;
   const local = setPend(p);
   sessions[id] = { id, ...d };
+  keepTyped('note|' + id, null);
   if (!local) bump('nolocal');
   syncUI();
   flush();
 }
-async function flush() {
+let flushP = Promise.resolve();
+/** Settles once everything waiting has been written, or could not be. */
+function flush() {
   if (saving) {
     again = true;
-    return;
+    return flushP;
   }
+  return (flushP = doFlush());
+}
+async function doFlush() {
   const ids = Object.keys(pend());
   if (!ids.length || !db) {
     syncUI();
@@ -736,7 +778,7 @@ async function flush() {
   syncUI();
   if (again) {
     again = false;
-    if (ok) flush();
+    if (ok) await flush();
   }
 }
 function unsavedSets() {
@@ -779,8 +821,41 @@ addEventListener('online', () => {
   flush();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') flush();
+  if (document.visibilityState !== 'visible') return;
+  checkDay();
+  flush();
 });
+addEventListener('pageshow', () => checkDay());
+setInterval(() => typing() || checkDay(), 30000);
+
+// ---------- a new day while the app is open ----------
+/**
+ * The training day now. A session still running at midnight keeps its own day until three hours after its
+ * last set, so training late stays one session.
+ */
+function dayNow() {
+  const now = ymd(new Date()),
+    was = add(now, -1),
+    recent = (x) => x.t && Date.now() - Date.parse(x.t) < 3 * 36e5,
+    late = Object.values(sessions).some(
+      (s) => s.date === was && !s.end && s.items?.some((i) => i.sets?.some(recent)),
+    );
+  return late ? was : now;
+}
+/** Move on when the date has changed. A day opened on purpose stays open. True when the day changed. */
+function rollDay() {
+  const was = today,
+    now = dayNow();
+  if (now === was) return false;
+  today = now;
+  if (wk === monday(was)) wk = monday(now);
+  if (wd === was) setDay(now);
+  bodyNewDay(was);
+  return true;
+}
+function checkDay() {
+  if (rollDay()) render();
+}
 function toast(t, undo) {
   const el = $('#toast');
   el.querySelector('span').textContent = t;
@@ -792,12 +867,17 @@ function toast(t, undo) {
     undoSnap = null;
   }, 6000);
 }
-$('#toast button').addEventListener('click', () => {
+function dropUndo() {
   if (!undoSnap) return;
-  draft = undoSnap;
   undoSnap = null;
   $('#toast').classList.remove('on');
-  save();
+}
+$('#toast button').addEventListener('click', () => {
+  if (!undoSnap) return;
+  draft = { ...undoSnap, note: draft.note };
+  dropUndo();
+  // Nothing logged yet: there is no session to write, only the plan on screen.
+  if (curSession()) save();
   renderToday();
 });
 function snap() {
@@ -807,15 +887,22 @@ $('#t-change').addEventListener('click', () => {
   showPick = !showPick;
   renderToday();
 });
-function openDay(d, day) {
-  if (!d || d > today) d = today;
+/** Put another day (and session) on the Today tab. */
+function setDay(d, day) {
+  // A note still being typed belongs to the day that is closing: leaving the box saves it there.
+  if (document.activeElement === $('#t-note')) $('#t-note').blur();
+  dropUndo();
   wd = d;
   dayPick = day || null;
   draft = null;
   openI = menuI = setupI = editSet = null;
   showPick = false;
-  ent = {};
+  resetEnt();
   stopTimer();
+}
+function openDay(d, day) {
+  rollDay();
+  setDay(!d || d > today ? today : d, day);
   if (location.hash !== '#today') location.hash = '#today';
   else renderToday();
   scrollTo0();
@@ -836,11 +923,12 @@ $('#t-date').addEventListener('change', (e) => {
 $('#t-day').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  dropUndo();
   dayPick = b.textContent;
   draft = null;
   openI = menuI = setupI = editSet = null;
   showPick = false;
-  ent = {};
+  resetEnt();
   renderToday();
 });
 $('#t-gym').addEventListener('click', (e) => {
@@ -849,7 +937,7 @@ $('#t-gym').addEventListener('click', (e) => {
   gym = b.textContent;
   ls('gym', gym);
   draft.gym = gym;
-  ent = {};
+  resetEnt();
   showPick = false;
   if (curSession()) save();
   renderToday();
@@ -877,13 +965,30 @@ function keepAwake() {
         .catch(() => {});
   } catch (e) {}
 }
+/** The app was left open and nobody noticed the date: show the new day instead of saving to the old one. */
+function newDayFirst() {
+  const was = wd;
+  if (!rollDay() || wd === was) return false;
+  render();
+  scrollTo0();
+  toast('It is a new day. Check the session, then log again.');
+  return true;
+}
 function logSet(el, i) {
+  if (newDayFirst()) return;
   const it = draft.items[i],
     I = info(it.ex),
     e = entOf(it, i);
   let raw = String(e.kg ?? '').trim(),
     kg = /lb/i.test(raw) ? Math.round((num(raw.replace(/lbs?/i, '')) / LB) * 2) / 2 : num(raw);
-  if (kg == null) kg = 0;
+  if (kg == null) {
+    // An empty box is not zero, except on a bodyweight lift, where the box holds added load.
+    if (raw || !I.bw) {
+      flash(el, 'Enter the weight, 0 for none');
+      return el.querySelector('[data-f=kg]')?.focus();
+    }
+    kg = 0;
+  }
   let reps,
     l = null,
     r = null;
@@ -950,15 +1055,8 @@ $('#t-list').addEventListener('click', (e) => {
     return;
   }
   if (act === 'setupsave') {
-    const t = el.querySelector('[data-f=setup]').value.trim(),
-      k = slug(draft.gym + '|' + it.ex);
-    setups[k] = { t, gym: draft.gym, ex: it.ex };
+    saveSetup(it, el.querySelector('[data-f=setup]').value);
     setupI = null;
-    if (db)
-      db.collection('setups')
-        .doc(k)
-        .set(setups[k])
-        .catch(() => banner('Setup note not saved'));
     renderToday();
     return;
   }
@@ -966,8 +1064,7 @@ $('#t-list').addEventListener('click', (e) => {
     snap();
     draft.items.splice(i, 1);
     menuI = openI = null;
-    ent = {};
-    if (curSession()) save();
+    if (curSession()) save(true);
     renderToday();
     toast(it.ex + ' removed', true);
     return;
@@ -1018,7 +1115,10 @@ $('#t-list').addEventListener('click', (e) => {
       v = (f) => el.querySelector(`[data-f="${f}"]`)?.value,
       old = it.sets[j];
     let kg = num(v('ekg'));
-    if (kg == null) kg = 0;
+    if (kg == null) {
+      if (String(v('ekg')).trim() || !info(it.ex).bw) return toast('Enter the weight, or 0 for none');
+      kg = 0;
+    }
     let reps,
       l = null,
       r = null;
@@ -1041,8 +1141,8 @@ $('#t-list').addEventListener('click', (e) => {
     }
     it.sets[j] = ns;
     editSet = null;
-    ent = {};
-    save();
+    delete ent[entKey(it, i)];
+    save(true);
     renderToday();
     toast('Set ' + (j + 1) + ' updated', true);
     return;
@@ -1051,12 +1151,13 @@ $('#t-list').addEventListener('click', (e) => {
     editSet = null;
     snap();
     it.sets.splice(+b.dataset.j, 1);
-    save();
+    save(true);
     renderToday();
     toast('Set deleted', true);
     return;
   }
   if (act === 'cardio') {
+    if (newDayFirst()) return;
     const v = (f) => el.querySelector(`[data-f="${f}"]`)?.value,
       n = (f) => {
         const x = num(v(f));
@@ -1078,6 +1179,7 @@ $('#t-list').addEventListener('click', (e) => {
       if (c.hr && (c.hr < 50 || c.hr > 230)) return flash(b, 'Check HR');
     }
     it.cardio = c;
+    keepTyped(cardioKey(it), null);
     if (wd === today && !draft.start) draft.start = new Date().toISOString();
     save();
     renderToday();
@@ -1089,6 +1191,7 @@ $('#t-list').addEventListener('click', (e) => {
       st = k === 'kg' ? info(it.ex).inc || 2.5 : 1,
       cur = num(String(en[k] ?? '').replace(/lbs?/i, '')) || 0;
     en[k] = Math.max(0, Math.round((cur + (act === 'inc' ? st : -st)) * 100) / 100);
+    en.typed = true;
     el.querySelector(`[data-f="${k}"]`).value = en[k];
     if (k === 'kg') {
       const pl = el.querySelector('.plates');
@@ -1098,12 +1201,20 @@ $('#t-list').addEventListener('click', (e) => {
   }
   if (act === 'log') logSet(el, i);
 });
+const CARDIO_F = ['mode', 'rounds', 'peak', 'rec', 'min', 'hr'];
+const cardioKey = (it) => 'cardio|' + draft.id + '|' + it.ex;
 $('#t-list').addEventListener('input', (e) => {
   const f = e.target.dataset.f,
     el = e.target.closest('.ex');
+  if (el && CARDIO_F.includes(f)) {
+    const k = cardioKey(draft.items[+el.dataset.i]);
+    return keepTyped(k, { ...typedOf(k), [f]: e.target.value });
+  }
   if (!el || !['kg', 'reps', 'l', 'r'].includes(f)) return;
-  const i = +el.dataset.i;
-  entOf(draft.items[i], i)[f] = e.target.value;
+  const i = +el.dataset.i,
+    en = entOf(draft.items[i], i);
+  en[f] = e.target.value;
+  en.typed = true;
   if (f === 'kg') {
     const pl = el.querySelector('.plates');
     if (pl) pl.textContent = plateTxt(draft.items[i].ex, e.target.value);
@@ -1134,18 +1245,74 @@ $('#t-list').addEventListener('change', (e) => {
   const f = e.target.dataset.f,
     el = e.target.closest('.ex');
   if (!el) return;
-  const it = draft.items[+el.dataset.i];
-  if (f === 'swap' && e.target.value) {
+  const i = +el.dataset.i,
+    it = draft.items[i],
+    to = e.target.value;
+  if (f === 'setup') saveSetup(it, to);
+  if (f === 'swap' && to) {
     snap();
-    it.note = (it.note ? it.note + '; ' : '') + 'swapped from ' + it.ex;
-    it.ex = e.target.value;
-    menuI = null;
-    ent = {};
-    if (curSession()) save();
+    const was = it.ex,
+      n = it.cardio ? 1 : it.sets.length;
+    menuI = openI = null;
+    if (n) splitSwap(it, i, to, n);
+    else {
+      it.note = (it.note ? it.note + '; ' : '') + 'swapped from ' + was;
+      it.ex = to;
+    }
+    if (curSession()) save(true);
     renderToday();
-    toast('Swapped to ' + it.ex, true);
+    toast(
+      n
+        ? (it.cardio ? 'What you logged stays' : n + ' set' + (n > 1 ? 's stay' : ' stays')) +
+            ' on ' +
+            was +
+            '. ' +
+            to +
+            ' added.'
+        : 'Swapped to ' + to,
+      true,
+    );
+  }
+  if (f === 'rename' && to) {
+    snap();
+    it.ex = to;
+    menuI = null;
+    save(true);
+    renderToday();
+    toast('Sets moved to ' + to, true);
   }
 });
+/** Swap part-way through: the sets done stay with the lift they were done on, the rest go to the new one. */
+function splitSwap(it, i, to, n) {
+  const pl = planOf(it),
+    nu = {
+      ex: to,
+      plan: { ...pl, sets: Math.max(1, pl.sets - n) },
+      sets: [],
+      note: 'swapped from ' + it.ex,
+    };
+  it.plan = { ...pl, sets: n };
+  // The new lift takes over the superset: it stands next to the partner, whichever side that is.
+  const second = !it.ss && i > 0 && draft.items[i - 1].ss;
+  if (it.ss) {
+    delete it.ss;
+    nu.ss = 1;
+  }
+  const j = second ? i : i + 1;
+  draft.items.splice(j, 0, nu);
+  scrollTo = j;
+}
+function saveSetup(it, t) {
+  t = t.trim();
+  const k = slug(draft.gym + '|' + it.ex);
+  if ((setups[k]?.t || '') === t) return;
+  setups[k] = { t, gym: draft.gym, ex: it.ex };
+  if (db)
+    db.collection('setups')
+      .doc(k)
+      .set(setups[k])
+      .catch(() => banner('Setup note not saved'));
+}
 $('#t-add').addEventListener('change', (e) => {
   const ex = e.target.value;
   if (!ex) return;
@@ -1154,6 +1321,10 @@ $('#t-add').addEventListener('change', (e) => {
   scrollTo = draft.items.length - 1;
   if (curSession()) save();
   renderToday();
+});
+$('#t-note').addEventListener('input', (e) => {
+  draft.note = e.target.value;
+  keepTyped('note|' + draft.id, draft.note);
 });
 $('#t-note').addEventListener('change', (e) => {
   draft.note = e.target.value.trim();
@@ -1169,12 +1340,37 @@ $('#t-finish').addEventListener('click', () => {
   save();
   stopTimer();
   renderToday();
-  toast(
-    Object.keys(pend()).length
-      ? 'Session kept on this phone. It will sync when online.'
-      : "Session saved. It counts toward this week's floor.",
-  );
+  sayBackup();
 });
+/** After Finish: try the backup now and say what really happened to it. */
+async function sayBackup() {
+  const first = 'Session saved on this device.';
+  toast(first);
+  let t;
+  await flush();
+  if (!standalone || !db)
+    t = !db
+      ? 'Session saved on this phone only.'
+      : Object.keys(pend()).length
+        ? 'Session kept on this phone. It uploads when the connection returns.'
+        : "Session saved. It counts toward this week's floor.";
+  else {
+    const sync = await use('sync');
+    if (!sync.connected) t = first + ' Backup is off.';
+    else {
+      const st = await Promise.race([sync.sync(), new Promise((done) => setTimeout(done, 8000))]);
+      t = !st
+        ? first + ' The backup is still running.'
+        : st.state === 'idle'
+          ? 'Session saved and backed up.'
+          : st.state === 'offline'
+            ? first + ' It uploads when you are back online.'
+            : first + ' Backup failed: see the Plan tab.';
+    }
+  }
+  // Another message, such as an Undo, may have come up while the upload ran. Leave that one alone.
+  if ($('#toast span').textContent === first) toast(t);
+}
 
 // rest timer: compounds (range starting at 6 or lower) get 60 s more
 let tEnd = 0,
@@ -1363,16 +1559,27 @@ function renderWeek() {
   const [lo, hi] = BANDS[cfg.phase] || BANDS.Cut;
   $('#w-band').textContent = cfg.phase + ' band ' + lo + ' to ' + hi;
   $('#w-vol').innerHTML = volRows(volume(list), planVol());
+  renderBackup();
+  const f = +(ls('fails') || 0);
+  $('#b-msg').textContent = f ? f + ' sync retries on this phone so far.' : '';
+}
+/** The state of the backup that runs by itself, or the age of the last downloaded file when there is none. */
+function renderBackup() {
   const lb = ls('lastBackup'),
-    days = lb ? Math.floor((pd(today) - pd(lb)) / 864e5) : null;
+    days = lb ? Math.floor((pd(today) - pd(lb)) / 864e5) : null,
+    on = standalone && saStatus && saStatus.state !== 'off';
+  if (on) {
+    const v = syncLine(saStatus);
+    $('#b-last').innerHTML =
+      `<span class="${v.cls === 'red' ? 'warn' : ''}">${esc(v.tag || v.today || 'Backed up')}</span>`;
+    return;
+  }
   $('#b-last').innerHTML =
     days == null
       ? '<span class="warn">No backup yet</span>'
       : days > 30
         ? `<span class="warn">Last backup ${days} days ago</span>`
         : 'Last backup ' + esc(short(lb));
-  const f = +(ls('fails') || 0);
-  $('#b-msg').textContent = f ? f + ' sync retries on this phone so far.' : '';
 }
 let dl = null;
 const csvq = (v) => {
@@ -1791,9 +1998,33 @@ $('#p-lifts').addEventListener('click', (e) => {
 });
 
 // ---------- Plan ----------
-let ptpl = null;
+// Edits wait for Save, and are kept on this phone until then.
+const SET_F = {
+  '#s-phase': 'phase',
+  '#s-name': 'name',
+  '#s-mid': 'midDexa',
+  '#s-end': 'endDexa',
+  '#s-rest': 'rest',
+};
+let ptpl = typedOf('plan')?.tpl || null,
+  pset = typedOf('plan')?.set || {};
+const planDirty = () => typedOf('plan') != null;
+function planEdited(msg = 'Unsaved changes') {
+  keepTyped('plan', { tpl: ptpl, set: pset });
+  $('#pl-msg').textContent = msg;
+  $('#pl-bar').hidden = false;
+}
+function planClean(msg = '') {
+  keepTyped('plan', null);
+  ptpl = null;
+  pset = {};
+  $('#pl-msg').textContent = msg;
+  $('#pl-bar').hidden = true;
+}
 function renderPlan() {
   if (!ptpl) ptpl = structuredClone(tpl);
+  $('#pl-bar').hidden = !planDirty();
+  if (planDirty() && !$('#pl-msg').textContent) $('#pl-msg').textContent = 'Unsaved changes';
   const opts = Object.keys(LIB);
   $('#pl-days').innerHTML = ptpl.days
     .map(
@@ -1806,11 +2037,7 @@ function renderPlan() {
     )
     .join('');
   $('#pl-vol').innerHTML = volRows(planVol(ptpl));
-  $('#s-phase').value = cfg.phase;
-  $('#s-name').value = cfg.name || '';
-  $('#s-mid').value = cfg.midDexa || '';
-  $('#s-end').value = cfg.endDexa || '';
-  $('#s-rest').value = cfg.rest;
+  for (const [id, k] of Object.entries(SET_F)) $(id).value = pset[k] ?? cfg[k] ?? '';
   renderSig();
 }
 $('#pl-days').addEventListener('input', (e) => {
@@ -1828,7 +2055,7 @@ $('#pl-days').addEventListener('input', (e) => {
       it.r = (info(it.ex).r || [8, 12]).join('-');
     } else it[f] = e.target.value.trim();
   }
-  $('#pl-msg').textContent = 'Unsaved changes';
+  planEdited();
   $('#pl-vol').innerHTML = volRows(planVol(ptpl));
   if (f === 'ex') renderPlan();
 });
@@ -1845,36 +2072,45 @@ $('#pl-days').addEventListener('click', (e) => {
     if (it.ss) delete it.ss;
     else it.ss = 1;
   } else day.items.splice(+b.closest('[data-j]').dataset.j, 1);
-  $('#pl-msg').textContent = 'Unsaved changes';
+  planEdited();
   renderPlan();
 });
 $('#pl-reset').addEventListener('click', () => {
   ptpl = structuredClone(DEF_TPL);
-  $('#pl-msg').textContent = 'Default loaded. Save to keep it.';
+  planEdited('Default loaded. Save to keep it.');
   renderPlan();
 });
+for (const [id, k] of Object.entries(SET_F))
+  $(id).addEventListener('input', (e) => {
+    pset[k] = e.target.value;
+    planEdited();
+  });
+$('#pl-undo').addEventListener('click', () => {
+  planClean('Changes discarded');
+  renderPlan();
+});
+$('#pl-save2').addEventListener('click', () => $('#pl-save').click());
 $('#pl-save').addEventListener('click', async () => {
   if (!db) {
     $('#pl-msg').textContent = 'Saving is not available in this view';
     return;
   }
   const c = {
-    phase: $('#s-phase').value,
-    name: $('#s-name').value.trim() || $('#s-phase').value,
-    midDexa: $('#s-mid').value || '',
-    endDexa: $('#s-end').value || '',
-    rest: num($('#s-rest').value) || 120,
-  };
-  c.travel = cfg.travel || null;
+      ...cfg,
+      phase: $('#s-phase').value,
+      name: $('#s-name').value.trim() || $('#s-phase').value,
+      midDexa: $('#s-mid').value || '',
+      endDexa: $('#s-end').value || '',
+      rest: num($('#s-rest').value) || 120,
+      travel: cfg.travel || null,
+    },
+    t = structuredClone(ptpl);
   try {
-    await db.doc('config/main').set({ tpl: ptpl, ...c });
-    tpl = structuredClone(ptpl);
+    await db.doc('config/main').set({ tpl: t, ...c });
+    tpl = t;
     cfg = c;
-    const odd = [...new Set(ptpl.days.map((d) => d.name))].filter(
-      (n) => !['Push', 'Pull', 'Legs heavy', 'Legs light', 'Rest'].includes(n),
-    );
-    $('#pl-msg').textContent =
-      'Saved' + (odd.length ? '. ' + odd.join(', ') + ' will show in the Physique log as Lift.' : '');
+    planClean('Saved');
+    renderPlan();
     draft = null;
   } catch (e) {
     $('#pl-msg').textContent = 'Not saved (' + (e?.code || 'error') + ')';
@@ -2624,6 +2860,13 @@ function route() {
   });
   render();
 }
+/** A box on the Today tab is being typed in, so a redraw has to wait. */
+function typing() {
+  return (
+    view === 'today' &&
+    !!document.activeElement?.closest?.('#v-today input,#v-today textarea,#v-today select')
+  );
+}
 function render() {
   try {
     if (view === 'today') renderToday();
@@ -2650,7 +2893,7 @@ route();
 loadHistory()
   .then((h) => {
     hist = Array.isArray(h) ? h : [];
-    ent = {};
+    resetEnt();
     if (view !== 'today' || !curSession()) render();
   })
   .catch(() => {});
@@ -2659,18 +2902,18 @@ loadHistory()
     if (!loaded)
       banner("Can't reach the cloud yet. Sets you log are kept on this phone and upload once it connects.");
   }, 10000);
-  const busy = () =>
-    view === 'today' && document.activeElement?.closest?.('#v-today input,#v-today textarea,#v-today select');
+  const busy = typing;
   db = await use('db');
   if (standalone)
     initStandalone({
       onStatus(st) {
         saStatus = st;
         syncUI();
+        if (view === 'week') renderBackup();
       },
       onHistory(h) {
         hist = Array.isArray(h) ? h : [];
-        ent = {};
+        resetEnt();
         if (!busy()) render();
       },
       onCoachKey: loadSample,
@@ -2689,7 +2932,9 @@ loadHistory()
   };
   if (standalone)
     startBody(db, {
-      today,
+      get today() {
+        return today;
+      },
       phase: () => ({ phase: cfg.phase, name: cfg.name }),
       travelOn,
       leanLoss,
@@ -2711,8 +2956,9 @@ loadHistory()
       clearTimeout(timer);
       banner('');
     }
-    if (!saving && !again && draft && sessions[draft.id] && !P[draft.id])
-      draft = structuredClone(sessions[draft.id]);
+    if (!saving && !again && draft && sessions[draft.id] && !P[draft.id]) draft = opened(sessions[draft.id]);
+    // Reopened after midnight in the middle of a session: go back to the day it belongs to.
+    rollDay();
     if (!saving && !busy()) render();
   }, fail);
   flush();
@@ -2752,7 +2998,7 @@ loadHistory()
         ...d,
       };
       delete cfg.tpl;
-      ptpl = null;
+      if (!planDirty()) ptpl = null;
       if (lt && (lt.t || 0) > (d.travel?.t || 0)) {
         cfg.travel = lt;
         saveCfg();

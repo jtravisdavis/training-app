@@ -1247,6 +1247,31 @@ details summary {
   }
 }
 
+/* Plan edits wait for Save, and Save is a long way down: this keeps it in reach. */
+.pbar {
+  position: sticky;
+  bottom: calc(66px + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 8px 8px 8px 16px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+.pbar span {
+  flex: 1;
+  font-weight: 600;
+}
+@media (min-width: 900px) {
+  .pbar {
+    bottom: 14px;
+  }
+}
+
 /* ---------- body tab ---------- */
 .bhero {
   background: var(--blue);

@@ -26,7 +26,11 @@ let db = null,
   cfg = {},
   checkin = {},
   date = ymd(new Date()),
-  dirty = false,
+  // Fields typed in since the last save, and the day the form is showing.
+  touched = new Set(),
+  formDate = '',
+  saveT = null,
+  targetsTyped = false,
   allScans = false,
   started = false;
 
@@ -154,9 +158,11 @@ function renderForm(b) {
     (isToday ? 'Log today' : 'Log') +
     ' · ' +
     pd(date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-  for (const k of DAY_KEYS) f[k].value = d[k] ?? '';
-  f.note.value = d.note ?? '';
-  f.travel.checked = !!d.travel;
+  const other = formDate !== date;
+  // Never write over a box that is being typed in.
+  const mine = (k) => other || (!touched.has(k) && document.activeElement !== f[k]);
+  for (const k of [...DAY_KEYS, 'note']) if (mine(k)) f[k].value = d[k] ?? '';
+  if (mine('travel')) f.travel.checked = !!d.travel;
   // A morning scan already gives the day its weight: show it, and let a typed weight replace it.
   const scan = d.w == null ? b.weight(date) : null;
   f.w.placeholder = scan == null ? '' : f1(scan);
@@ -165,8 +171,8 @@ function renderForm(b) {
     scan == null
       ? ''
       : `Weight ${f1(scan)} kg came from ${inbody[date] ? 'the morning scan' : 'the food log'}.`;
-  $('#bd-msg').textContent = '';
-  dirty = false;
+  if (other) $('#bd-msg').textContent = '';
+  formDate = date;
 }
 
 function renderFood(b) {
@@ -232,14 +238,15 @@ function renderScans() {
 
 function renderTargets() {
   const f = $('#bd-cf').elements;
-  if (!$('#bd-cf').contains(document.activeElement)) for (const k of TARGET_KEYS) f[k].value = cfg[k] ?? '';
+  if (!targetsTyped && !$('#bd-cf').contains(document.activeElement))
+    for (const k of TARGET_KEYS) f[k].value = cfg[k] ?? '';
   const p = Number(checkin.pAdj) || 0;
   $('#bd-padj').textContent =
     `Lean share adjustment: ${p > 0 ? '+' : ''}${f1(p, 2)}` +
     (checkin.date ? `, set at the check-in on ${checkin.date}.` : '. It is set at the weekly check-in.');
 }
 
-/** Draw the tab. The entry form is left alone while it holds unsaved typing. */
+/** Draw the tab. A box in the entry form is left alone while it holds unsaved typing. */
 export function renderBody() {
   if (!started) return;
   const b = model();
@@ -251,7 +258,7 @@ export function renderBody() {
     .map((x) => `<span class="tag red">${esc(x)}</span>`)
     .join('');
   renderChart(b);
-  if (!dirty) renderForm(b);
+  renderForm(b);
   renderFood(b);
   renderWeeks(b);
   renderScans();
@@ -260,40 +267,67 @@ export function renderBody() {
 
 function go(d) {
   if (!/^\d{4}-\d\d-\d\d$/.test(d)) return;
+  saveDay(true);
+  touched.clear();
   date = d;
-  dirty = false;
   renderBody();
 }
 
-async function saveDay(e) {
-  e.preventDefault();
-  const f = e.target.elements,
+/** The date moved on while the app was open. A day opened on purpose stays open. */
+export function bodyNewDay(was) {
+  if (started && date === was) go(ctx.today);
+}
+
+/**
+ * Write what was typed for the day on screen. It runs by itself when typing pauses, and at once (`done`)
+ * when the day, the tab or the app is left, so there is nothing to lose.
+ */
+async function saveDay(done = false) {
+  clearTimeout(saveT);
+  if (!touched.size) return;
+  const f = $('#bd-f').elements,
     m = $('#bd-msg'),
-    o = { ...(days[date] || {}) };
-  for (const k of DAY_KEYS) {
-    const n = num(f[k].value);
-    if (n == null) delete o[k];
-    else o[k] = n;
+    d = date,
+    o = { ...(days[d] || {}) },
+    keys = [];
+  for (const k of touched) {
+    if (k === 'travel') {
+      if (f.travel.checked) o.travel = true;
+      else delete o.travel;
+    } else if (k === 'note') {
+      const note = f.note.value.trim();
+      if (note) o.note = note;
+      else delete o.note;
+    } else {
+      const text = f[k].value.trim(),
+        n = num(text),
+        wrong =
+          text && n == null
+            ? 'Not saved: type numbers only.'
+            : k === 'w' && n != null && (n < 30 || n > 250)
+              ? 'Not saved: that weight looks wrong.'
+              : '';
+      if (wrong) {
+        // A number still being typed is only wrong once the box is left.
+        if (done || document.activeElement !== f[k]) m.textContent = wrong;
+        continue;
+      }
+      if (n == null) delete o[k];
+      else o[k] = n;
+    }
+    keys.push(k);
   }
-  if (o.w != null && (o.w < 30 || o.w > 250)) {
-    m.textContent = 'That weight looks wrong.';
-    return;
-  }
-  if (f.travel.checked) o.travel = true;
-  else delete o.travel;
-  const note = f.note.value.trim();
-  if (note) o.note = note;
-  else delete o.note;
+  if (!keys.length) return;
+  for (const k of keys) touched.delete(k);
   o.saved = new Date().toISOString();
-  $('#bd-save').disabled = true;
+  days[d] = o;
   try {
-    await db.collection('days').doc(date).set(o);
-    dirty = false;
-    m.textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    await db.collection('days').doc(d).set(o);
+    if (date === d && !touched.size)
+      m.textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   } catch (err) {
+    if (date === d) for (const k of keys) touched.add(k);
     m.textContent = 'Not saved (' + (err?.code || 'error') + ').';
-  } finally {
-    $('#bd-save').disabled = false;
   }
 }
 
@@ -334,6 +368,7 @@ async function saveTargets(e) {
   }
   try {
     await db.doc('config/body').set(o);
+    targetsTyped = false;
     m.textContent = 'Saved.';
   } catch (err) {
     m.textContent = 'Not saved (' + (err?.code || 'error') + ').';
@@ -367,7 +402,7 @@ export async function restoreBody(store, b) {
 /**
  * @param {object} store the app's database
  * @param {object} c
- * @param {string} c.today
+ * @param {string} c.today          the training day now; read each time, it changes while the app is open
  * @param {() => {phase:string,name:string}} c.phase
  * @param {(date:string) => boolean} c.travelOn
  * @param {() => boolean} c.leanLoss       two anchor lifts are down more than 5%
@@ -421,12 +456,28 @@ export function startBody(store, c) {
   $('#bd-prev').addEventListener('click', () => go(add(date, -1)));
   $('#bd-next').addEventListener('click', () => go(add(date, 1)));
   $('#bd-date').addEventListener('change', (e) => go(e.target.value || ctx.today));
-  $('#bd-f').addEventListener('input', () => {
-    dirty = true;
+  $('#bd-f').addEventListener('input', (e) => {
+    touched.add(e.target.name);
     $('#bd-msg').textContent = 'Not saved yet';
+    clearTimeout(saveT);
+    saveT = setTimeout(saveDay, 700);
   });
-  $('#bd-f').addEventListener('submit', saveDay);
+  $('#bd-f').addEventListener('change', () => saveDay());
+  $('#bd-f').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (touched.size) saveDay(true);
+    else $('#bd-msg').textContent = 'Saved';
+  });
+  addEventListener('hashchange', () => saveDay(true));
+  addEventListener('pagehide', () => saveDay(true));
+  // Listening on the window, on the way down, puts this ahead of the backup, which looks for waiting
+  // changes at the same moment.
+  addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveDay(true), true);
   $('#bd-df').addEventListener('submit', addDexa);
+  $('#bd-cf').addEventListener('input', () => {
+    targetsTyped = true;
+    $('#bd-cmsg').textContent = 'Not saved yet';
+  });
   $('#bd-cf').addEventListener('submit', saveTargets);
   $('#bd-inbmore').addEventListener('click', () => {
     allScans = !allScans;

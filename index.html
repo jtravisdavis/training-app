@@ -419,7 +419,7 @@
                 <button class="primary" id="pl-save" style="flex: 1">Save plan and settings</button
                 ><button id="pl-reset">Reset to default</button>
               </div>
-              <span class="small" id="pl-msg"></span>
+              <span class="small" id="pl-msg" role="status"></span>
             </div>
             <div class="card" id="sa-sync" hidden>
               <div class="row">
@@ -507,6 +507,10 @@
               <p class="small" id="sa-ver" style="margin: 8px 0 0"></p>
             </div>
           </div>
+        </div>
+        <div class="pbar" id="pl-bar" hidden>
+          <span>Unsaved changes</span><button type="button" id="pl-undo">Discard</button
+          ><button type="button" class="primary" id="pl-save2">Save</button>
         </div>
       </section>
     </div>
