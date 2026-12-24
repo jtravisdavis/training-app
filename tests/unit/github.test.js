@@ -203,6 +203,43 @@ describe('sync', () => {
     expect(d.sync.pending).toBe(0);
   });
 
+  it('keeps a set logged while other entries of the same month are still coming in', async () => {
+    const clock = { t: 1000 };
+    const d = await device(gh, { clock });
+    await d.store.put('sessions/2026-12-08-pull', { date: '2026-12-08', n: 1 });
+    await d.store.put('sessions/2026-12-11-push', { date: '2026-12-11', n: 1 });
+    await d.sync.connect('github_pat_good');
+    const file = gh.read('sessions/2026-12.json');
+    for (const s of Object.values(file)) Object.assign(s, { _m: 2000, n: 2 });
+    gh.files.set('sessions/2026-12.json', JSON.stringify(file));
+    clock.t = 3000;
+    let logged = null;
+    d.store.onChange((path, { local }) => {
+      if (local || logged || path !== 'sessions/2026-12-08-pull') return;
+      logged = d.store.put('sessions/2026-12-11-push', { date: '2026-12-11', n: 3 });
+    });
+    await d.sync.sync();
+    await logged;
+    await d.sync.sync();
+    expect(d.store.record('sessions/2026-12-08-pull').data.n).toBe(2);
+    expect(d.store.record('sessions/2026-12-11-push').data.n).toBe(3);
+    expect(gh.read('sessions/2026-12.json')['2026-12-11-push'].n).toBe(3);
+  });
+
+  it('tells the screen once per file, not once per entry', async () => {
+    const days = {};
+    for (let i = 1; i <= 28; i++) days[`2026-11-${String(i).padStart(2, '0')}`] = { _m: 1, sleep: 7 };
+    gh.files.set('days/2026-11.json', JSON.stringify(days));
+    const d = await device(gh);
+    let told = 0;
+    d.store.db.collection('days').onSnapshot(() => told++);
+    await Promise.resolve();
+    told = 0;
+    await d.sync.connect('github_pat_good');
+    expect(d.store.records()).toHaveLength(28);
+    expect(told).toBe(1);
+  });
+
   it('retries once when the file changed on GitHub during the upload', async () => {
     const d = await device(gh);
     await d.sync.connect('github_pat_good');

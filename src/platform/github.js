@@ -200,8 +200,12 @@ export function createSync({
     if (remoteSha && remoteSha !== shas[file]) {
       remoteText = await readBlob(remoteSha);
       const { take, drop } = mergeFile(localFor(file), parseFile(file, remoteText));
-      for (const t of take) await store.put(t.path, t.data, { remote: true, m: t.m || now() });
-      for (const p of drop) await store.remove(p, { remote: true });
+      // All of them in one go, before anything else can run: a set logged between two entries would be
+      // written over by the copy that was decided on before it existed. It also redraws once, not per entry.
+      await Promise.all([
+        ...take.map((t) => store.put(t.path, t.data, { remote: true, m: t.m || now() })),
+        ...drop.map((p) => store.remove(p, { remote: true })),
+      ]);
       shas[file] = remoteSha;
     }
     const recs = localFor(file);

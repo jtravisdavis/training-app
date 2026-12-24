@@ -1,4 +1,4 @@
-import { test, expect, TODAY, connect, fold, background } from './fixtures.js';
+import { test, expect, TODAY, connect, fold, background, settled } from './fixtures.js';
 
 // Made-up numbers for a made-up person: 92 kg at a scan on 1 Nov, losing half a kilo a week since.
 const SCAN = { w: 92, fat: 23, ffm: 69 };
@@ -139,6 +139,7 @@ test('a DEXA and new targets typed on the phone reach the repository', async ({ 
 test('every control on the Body tab is a full-size target on a small phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/#body');
+  await settled(page);
   await page.evaluate(() => document.querySelectorAll('#v-body details').forEach((d) => (d.open = true)));
   const small = await page.evaluate(() =>
     [

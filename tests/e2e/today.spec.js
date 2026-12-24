@@ -1,4 +1,15 @@
-import { test, expect, byMonth, logSet, openLift, openWith, put, session, setsOf } from './fixtures.js';
+import {
+  test,
+  expect,
+  byMonth,
+  logSet,
+  openLift,
+  openWith,
+  put,
+  session,
+  setsOf,
+  settled,
+} from './fixtures.js';
 
 // Today around the logging card: the lifts still to come, the brief, what to do when a machine is taken, and
 // the lines after Finish. Made-up data only. All of it works with no connection and no key.
@@ -48,6 +59,7 @@ test.describe('lifts still to come', () => {
 
   test('open with one tap without moving under the finger, and close again', async ({ page }) => {
     await page.goto('/');
+    await settled(page);
     const y = () => card(page, 4).evaluate((el) => el.getBoundingClientRect().top);
     await card(page, 4).scrollIntoViewIfNeeded();
     const was = await y();
