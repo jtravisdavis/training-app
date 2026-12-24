@@ -45,9 +45,19 @@ export const test = base.extend({
 
 const card = (page, i = 0) => page.locator(`#v-today .ex[data-i="${i}"]`);
 
+/** Open a lift that Today still shows on one line. A lift that is open already is left as it is. */
+export async function openLift(page, i) {
+  const c = card(page, i);
+  await expect(c).toBeVisible();
+  const b = c.locator('[data-act=open]');
+  if (await b.count()) await b.click();
+  await expect(c.locator('[data-act=log], [data-act=cardio]')).toBeVisible();
+}
+
 /** Log one set on today's first exercise (or exercise `i`). */
 export async function logSet(page, kg, reps, i = 0) {
   const c = card(page, i);
+  await openLift(page, i);
   await c.locator('[data-f=kg]').fill(String(kg));
   await c.locator('[data-f=reps]').fill(String(reps));
   await c.locator('[data-act=log]').click();
@@ -62,6 +72,30 @@ export async function connect(page, token = 'github_pat_good') {
   await page.goto('/#plan');
   await page.locator('#sa-token').fill(token);
   await page.locator('#sa-connect').click();
+}
+
+/** Connect to the stand-in data repository, wait until everything in it has arrived, and open a tab. */
+export async function openWith(page, tab) {
+  await connect(page);
+  await expect(page.locator('#sa-state')).toHaveText('Backed up');
+  await page.goto('/#' + tab);
+}
+
+/** Switch the coach on with a made-up key. */
+export async function saveKey(page) {
+  await page.goto('/#plan');
+  await fold(page, '#sa-ai');
+  await page.locator('#sa-key').fill('sk-ant-api03-test-key-0123456789abcdef');
+  await page.locator('#sa-keysave').click();
+  await expect(page.locator('#sa-keystate')).toHaveText('On');
+}
+
+/** Put a file, or a set of dated entries by month, in the stand-in data repository. */
+export const put = (gh, file, o) => gh.files.set(file, JSON.stringify(o));
+export function byMonth(gh, dir, o) {
+  const m = {};
+  for (const [id, v] of Object.entries(o)) (m[id.slice(0, 7)] ??= {})[id] = v;
+  for (const [k, v] of Object.entries(m)) put(gh, `${dir}/${k}.json`, v);
 }
 
 /** Simulate the app going to the background, which pushes anything waiting. */

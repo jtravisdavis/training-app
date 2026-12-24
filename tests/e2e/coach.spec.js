@@ -1,83 +1,5 @@
-import { test, expect, fold } from './fixtures.js';
-
-const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
-const start = {
-  type: 'message_start',
-  message: {
-    id: 'msg_1',
-    type: 'message',
-    role: 'assistant',
-    model: 'claude-opus-5-5',
-    content: [],
-    stop_reason: null,
-    stop_sequence: null,
-    usage: { input_tokens: 10, output_tokens: 1 },
-  },
-};
-const end = (stop_reason) => [
-  { type: 'message_delta', delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 12 } },
-  { type: 'message_stop' },
-];
-const textReply = (text) =>
-  sse([
-    start,
-    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
-    { type: 'content_block_stop', index: 0 },
-    ...end('end_turn'),
-  ]);
-const toolReply = (input) =>
-  sse([
-    start,
-    {
-      type: 'content_block_start',
-      index: 0,
-      content_block: { type: 'tool_use', id: 'toolu_1', name: 'exercise_history', input: {} },
-    },
-    {
-      type: 'content_block_delta',
-      index: 0,
-      delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) },
-    },
-    { type: 'content_block_stop', index: 0 },
-    ...end('tool_use'),
-  ]);
-
-/** Stand in for the Anthropic API: answers each request with the next queued reply and records what was sent. */
-async function fakeAnthropic(context, replies) {
-  const calls = [];
-  await context.route('https://api.anthropic.com/**', async (route) => {
-    const req = route.request();
-    calls.push({ url: req.url(), headers: await req.allHeaders(), body: req.postDataJSON() });
-    const r = replies.shift();
-    if (typeof r === 'number') {
-      return route.fulfill({
-        status: r,
-        contentType: 'application/json',
-        headers: { 'access-control-allow-origin': '*' },
-        body: JSON.stringify({
-          type: 'error',
-          error: { type: 'authentication_error', message: 'invalid x-api-key' },
-        }),
-      });
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/event-stream',
-      headers: { 'access-control-allow-origin': '*' },
-      body: r,
-    });
-  });
-  return calls;
-}
-
-async function saveKey(page) {
-  await page.goto('/#plan');
-  await fold(page, '#sa-ai');
-  await page.locator('#sa-key').fill('sk-ant-api03-test-key-0123456789abcdef');
-  await page.locator('#sa-keysave').click();
-  await expect(page.locator('#sa-keystate')).toHaveText('On');
-}
+import { test, expect, fold, saveKey } from './fixtures.js';
+import { fakeAnthropic, said, textReply, toolReply } from '../helpers/fake-anthropic.js';
 
 test('without a key the coach explains what is needed and photo import is hidden', async ({ page }) => {
   await page.goto('/#coach');
@@ -107,13 +29,14 @@ test('with a key the coach asks the API and shows the streamed answer', async ({
   expect(calls[0].headers['authorization']).toBe('Bearer sk-ant-api03-test-key-0123456789abcdef');
   expect(calls[0].headers['anthropic-beta']).toContain('server-side-fallback-2026-07-01');
   expect(calls[0].body).toMatchObject({
-    model: 'claude-opus-5-5',
+    model: 'claude-opus-5-6',
     stream: true,
     thinking: { type: 'adaptive' },
+    output_config: { effort: 'medium' },
     fallbacks: 'default',
   });
   expect(calls[0].body.tools[0].name).toBe('exercise_history');
-  expect(calls[0].body.messages[0].content[0].text).toContain('What should I aim for next?');
+  expect(said(calls[0])).toContain('What should I aim for next?');
 });
 
 test('the coach can look up one exercise in the log before answering', async ({ page, context }) => {

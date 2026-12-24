@@ -43,7 +43,7 @@
         ><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9" /></svg
         ><span>Progress</span></a
       >
-      <a href="#coach"
+      <a href="#coach" id="tab-coach"
         ><svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="5" y="5" width="14" height="16" rx="2" />
           <path d="M9 5V3h6v2M9 10h6M9 13.5h6M9 17h4" /></svg
@@ -82,7 +82,7 @@
         </div>
         <div class="sum">
           <span><span id="t-sum"></span> <span id="t-sync" class="tag amber" hidden></span></span
-          ><button type="button" id="t-change" aria-controls="t-pickwrap">Change</button>
+          ><button type="button" class="arrow" id="t-change" aria-controls="t-pickwrap">Change</button>
         </div>
         <div class="pick" id="t-pickwrap" hidden>
           <span class="small">Session</span>
@@ -95,14 +95,18 @@
         <div class="tprog" id="t-prog">
           <span class="num" id="t-pn"></span><span class="meter"><i id="t-pbar"></i></span>
         </div>
+        <p class="brief" id="t-brief" hidden></p>
         <div id="t-list"></div>
         <div class="card stack">
           <div class="row"><select id="t-add" aria-label="Add an exercise" style="flex: 1"></select></div>
-          <textarea
-            id="t-note"
-            rows="2"
-            placeholder="Session note: sleep, energy, pain, anything odd"
-          ></textarea>
+          <label class="fld small"
+            >Session note<textarea
+              id="t-note"
+              rows="2"
+              placeholder="Sleep, energy, pain, anything odd"
+            ></textarea>
+          </label>
+          <div class="fin" id="t-fin" role="status" hidden></div>
           <div class="row">
             <button class="primary" id="t-finish" style="flex: 1">Finish session</button
             ><span class="small" id="t-msg"></span>
@@ -337,7 +341,23 @@
               </p>
               <p class="small" id="p-lean" style="margin: 6px 0 0"></p>
             </div>
-            <div class="card phist" id="p-hist" style="order: 3">
+            <div class="card out" style="order: 2">
+              <h2>What stands out</h2>
+              <div id="p-outl"></div>
+              <p class="small" id="p-outm" role="status"></p>
+              <p class="small" id="p-outw" hidden></p>
+              <details class="note">
+                <summary>How this is worked out</summary>
+                <p class="small">
+                  Each session gets one number: its lifts against the same lifts in the three sessions before
+                  and after. The app then asks five fixed questions about sleep, food, steps, rest days and
+                  weekly sets, and shuffles your days 2,000 times to see how often luck does as well. Clear
+                  means luck almost never does, now and four weeks ago. An early sign can still be luck. It
+                  shows what goes together, not what causes what. Hotel gyms are left out.
+                </p>
+              </details>
+            </div>
+            <div class="card phist" id="p-hist" style="order: 4">
               <div class="row" style="flex-wrap: nowrap">
                 <select id="p-ex" aria-label="Exercise"></select
                 ><span class="small">e1RM (kg)</span>
@@ -356,7 +376,7 @@
             </div>
           </div>
           <div class="pc">
-            <div style="order: 2">
+            <div style="order: 3">
               <h2>All plan lifts</h2>
               <ul class="lifts" id="p-lifts"></ul>
               <details class="note">
@@ -364,7 +384,7 @@
                 <p class="small" id="p-liftnote"></p>
               </details>
             </div>
-            <div class="card" style="order: 4">
+            <div class="card" style="order: 5">
               <div id="v-now"></div>
               <div class="figbox">
                 <div class="fig" style="height: 130px">
@@ -418,6 +438,8 @@
         <div class="cwrap">
           <div id="c-revs">
             <h2>Weekly review</h2>
+            <div class="rows" id="c-last"></div>
+            <p class="small" id="c-auto" role="status"></p>
             <div id="c-rev"></div>
           </div>
           <h2 id="c-askh">Ask</h2>
@@ -442,11 +464,7 @@
               answers.
             </p>
           </div>
-          <p class="small">
-            The coach sees your plan, the last 8 weeks of sessions, weekly sets per muscle, the anchor lifts,
-            cardio and its own saved reviews. It does not see your weight, food or scans; the Monday check-in
-            covers those.
-          </p>
+          <p class="small" id="c-foot"></p>
         </div>
       </section>
 
@@ -476,7 +494,9 @@
             </div>
           </div>
           <div>
-            <h2>Settings</h2>
+            <h2 id="s-title">Settings</h2>
+            <div class="sws" id="s-sw"></div>
+            <p class="small" id="s-cost" hidden></p>
             <div class="rows">
               <details class="fold" id="s-phf">
                 <summary>

@@ -50,6 +50,10 @@ body {
   overflow-x: clip;
   padding-bottom: calc(84px + env(safe-area-inset-bottom));
 }
+/* Where the rest timer floats, the page can be scrolled far enough to clear it. */
+body:has(> .timer.on) {
+  padding-bottom: calc(150px + env(safe-area-inset-bottom));
+}
 .num,
 h1,
 h2,
@@ -151,8 +155,35 @@ textarea {
   border-color: var(--ink);
 }
 .small {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mute);
+}
+/* Small print that is read as sentences. */
+p.small {
+  font-size: 15px;
+  line-height: 1.4;
+}
+/* Everything that opens or closes says so with an arrow: down when closed, up when open. */
+.arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.arrow::after,
+.ex.mini > button::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: solid var(--mute);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.arrow[aria-expanded='true']::after {
+  margin-top: 4px;
+  transform: rotate(-135deg);
 }
 .card {
   background: var(--card);
@@ -280,7 +311,7 @@ nav.tabs a[aria-current='page'] svg:not(.line) {
   color: var(--mute);
   border-radius: 6px;
   padding: 2px 8px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -363,7 +394,7 @@ details.fold > :not(summary) {
 .dd {
   flex: none;
   width: 30px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--mute);
 }
@@ -407,7 +438,7 @@ details.note {
   margin-top: 8px;
 }
 details.note summary {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--mute);
 }
@@ -419,6 +450,10 @@ details.note summary::after {
   border: solid var(--mute);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+}
+details.note[open] summary::after {
+  margin-top: 3px;
+  transform: rotate(-135deg);
 }
 details.note p {
   margin: 0;
@@ -435,7 +470,7 @@ details.note p {
   justify-content: space-between;
   gap: 10px;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--mute);
 }
@@ -525,8 +560,23 @@ details.note p {
   cursor: pointer;
   border-radius: 16px;
 }
+.ex.mini > button > span:not(.ck) {
+  flex: 1;
+}
+.ex.mini > button::after {
+  margin-right: 5px;
+}
 .ex.mini > button:focus-visible {
   outline: 3px solid var(--blue);
+}
+.ahead .small b {
+  color: var(--ink);
+}
+.ahead .small b.up {
+  color: var(--green);
+}
+.ahead .small b.hold {
+  color: var(--amber);
 }
 .ck {
   flex: none;
@@ -539,12 +589,55 @@ details.note p {
   place-items: center;
   font-weight: 700;
 }
-.more {
+.more,
+.close {
   flex: none;
-  width: 44px;
+  width: 52px;
   padding: 0;
+  gap: 5px;
   font-size: 22px;
   line-height: 1;
+}
+.close {
+  width: 44px;
+}
+.brief {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.brief b {
+  color: var(--amber);
+}
+.fin p {
+  margin: 0;
+  font-weight: 600;
+}
+.fin p + p {
+  margin-top: 4px;
+  font-weight: 400;
+}
+/* What to do instead when a machine is taken: one tap each. */
+.swp {
+  display: grid;
+  gap: 6px;
+}
+.ex > .swp {
+  margin-top: 10px;
+}
+.swp button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 12px;
+  background: var(--bg);
+  text-align: left;
+  font-weight: 600;
+}
+.swp button .small {
+  font-weight: 400;
+  text-align: right;
 }
 .menu {
   display: none;
@@ -555,9 +648,15 @@ details.note p {
 .menu.on {
   display: grid;
 }
-.menu > :nth-child(n + 3) {
+.menu > * {
   grid-column: 1/-1;
   margin: 0;
+}
+.menu > [data-f='swap'] {
+  grid-column: 1;
+}
+.menu > [data-act='rm'] {
+  grid-column: 2;
 }
 .menu .mrow {
   display: flex;
@@ -731,7 +830,7 @@ ol.sets li {
 ol.sets li .n {
   width: 20px;
   color: var(--mute);
-  font-size: 13px;
+  font-size: 14px;
 }
 ol.sets li .v {
   flex: 1;
@@ -740,7 +839,7 @@ ol.sets li .v {
   font-weight: 600;
 }
 ol.sets li .e {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mute);
   white-space: nowrap;
 }
@@ -748,11 +847,12 @@ ol.sets li button {
   min-height: 44px;
   min-width: 44px;
   padding: 0 8px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .entry {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* The weight can be five characters, reps two. */
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
   gap: 10px;
   margin-top: 12px;
   align-items: end;
@@ -780,10 +880,13 @@ ol.sets li button {
 .entry.c4 input {
   font-size: 18px;
 }
+.entry.uni {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
 .entry label {
   display: grid;
   gap: 2px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--mute);
 }
 .entry input {
@@ -793,11 +896,26 @@ ol.sets li button {
   padding: 4px 6px;
   text-align: center;
 }
+/* The two numbers of a set are read from arm's length, with the phone on a bench. */
+.entry .stp input {
+  height: 50px;
+  padding: 0;
+  font-size: 34px;
+  line-height: 1;
+}
+.entry .stp button {
+  min-height: 50px;
+}
+@media (max-width: 374px) {
+  .entry:not(.c3, .c4) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .tag {
   display: inline-block;
   border-radius: 6px;
   padding: 0 7px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1106,7 +1224,7 @@ ol.sets li button {
   flex-wrap: wrap;
   gap: 4px 14px;
   margin-top: 8px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 .vkey span {
@@ -1256,7 +1374,7 @@ td {
   white-space: nowrap;
 }
 th {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mute);
   font-weight: 500;
 }
@@ -1303,7 +1421,7 @@ td:first-child {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--mute);
 }
@@ -1358,7 +1476,7 @@ td:first-child {
 .pday .dn {
   display: grid;
   gap: 3px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mute);
 }
 .pday .dn input {
@@ -1475,6 +1593,9 @@ details summary {
 .stip.red {
   border-color: var(--red);
 }
+.stip.blue {
+  border-color: var(--blue);
+}
 .lifts {
   list-style: none;
   margin: 0;
@@ -1498,6 +1619,96 @@ details summary {
   border-color: var(--blue);
   box-shadow: inset 0 0 0 1px var(--blue);
   font-weight: 600;
+}
+.out p {
+  margin: 0;
+}
+.out > .small {
+  margin-top: 8px;
+}
+.find + .find {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.find button:not(.link) {
+  margin-top: 8px;
+  font-weight: 600;
+  background: var(--bg);
+}
+.find .why {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 3px solid var(--blue);
+  white-space: pre-wrap;
+}
+/* The quick switches: a sentence each, and the switch at the end of the line. */
+.sws {
+  display: grid;
+  gap: 8px;
+}
+.sw {
+  padding: 10px 14px;
+  gap: 14px;
+}
+.sw b {
+  display: block;
+  font-weight: 600;
+}
+.sw .small {
+  display: block;
+  line-height: 1.35;
+}
+.sw i {
+  flex: none;
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border: 2px solid var(--mute);
+  border-radius: 14px;
+}
+.sw i::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--mute);
+}
+.sw[aria-checked='true'] i {
+  background: var(--btn);
+  border-color: var(--btn);
+}
+.sw[aria-checked='true'] i::after {
+  left: 23px;
+  background: var(--on);
+}
+#s-cost {
+  margin: 10px 0 14px;
+}
+.sws + .rows {
+  margin-top: 8px;
+}
+#s-title {
+  scroll-margin-top: 72px;
+}
+/* A review that wrote itself and has not been read. */
+#tab-coach {
+  position: relative;
+}
+#tab-coach.new::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 9px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+  border: 2px solid var(--bg);
+  box-sizing: content-box;
 }
 .clog {
   display: grid;
@@ -1561,8 +1772,16 @@ details summary {
 #c-msg {
   margin: 6px 0 0;
 }
-#c-msg:empty {
+#c-msg:empty,
+#c-auto:empty,
+#p-outm:empty {
   display: none;
+}
+#c-auto {
+  margin: 0 0 8px;
+}
+#c-last:not(:empty) {
+  margin-bottom: 8px;
 }
 #c-quick {
   margin-top: 8px;
@@ -1579,6 +1798,7 @@ details summary {
   border-bottom: 1px solid var(--line);
   border-radius: 0;
 }
+#c-last .fold div,
 #c-saved .fold div {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1622,9 +1842,6 @@ details summary {
   }
 }
 @media (max-width: 345px) {
-  .entry:not(.c3):not(.c4):not(.uni) {
-    grid-template-columns: minmax(0, 1fr);
-  }
   nav.tabs a {
     font-size: 12px;
   }
@@ -1655,9 +1872,82 @@ details summary {
     bottom: calc(52px + env(safe-area-inset-bottom));
   }
 }
+/* Small movements, once per tap. None of them with reduced motion on, or with the switch in Settings off. */
 @media (prefers-reduced-motion: no-preference) {
   .ex {
     transition: border-color 0.3s;
+  }
+  :root:not(.still) {
+    & .fold > summary::after,
+    & .arrow::after,
+    & details.note summary::after,
+    & .sw i::after {
+      transition:
+        transform 0.2s,
+        left 0.2s;
+    }
+    & .mv svg {
+      transform-origin: 50% 60%;
+    }
+    & .mv[href='#today'] svg {
+      animation: pop 0.35s ease-out;
+    }
+    & .mv[href='#week'] svg {
+      animation: lift 0.4s ease-in-out;
+    }
+    & .mv[href='#body'] svg {
+      animation: nod 0.5s ease-in-out;
+    }
+    & .mv[href='#progress'] path {
+      stroke-dasharray: 28;
+      animation: draw 0.6s ease-out;
+    }
+    & .mv[href='#coach'] svg {
+      animation: nod 0.5s ease-in-out;
+    }
+    & .mv[href='#plan'] svg {
+      animation: slide 0.45s ease-in-out;
+    }
+    & .ck.pop {
+      animation: pop 0.45s ease-out;
+    }
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+}
+@keyframes lift {
+  40% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes nod {
+  30% {
+    transform: rotate(-10deg);
+  }
+  65% {
+    transform: rotate(8deg);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes slide {
+  30% {
+    transform: translateX(-3px);
+  }
+  70% {
+    transform: translateX(3px);
   }
 }
 
@@ -1769,7 +2059,7 @@ details summary {
 .sfields label {
   display: grid;
   gap: 3px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mute);
 }
 .sfields label > * {
@@ -1878,7 +2168,7 @@ details summary {
 }
 .bfig .big .small {
   font:
-    600 13px Barlow,
+    600 14px Barlow,
     sans-serif;
 }
 .bck {
@@ -1946,13 +2236,13 @@ details summary {
   gap: 8px 10px;
 }
 #bd-f > .bfields {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 .bfields label,
 .bnote {
   display: grid;
   gap: 3px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mute);
 }
 .bfields label input {
@@ -2003,6 +2293,16 @@ details summary {
     600 24px/1.2 'Barlow Condensed',
     Barlow,
     sans-serif;
+}
+/* What it is, the range it should land in, and where it landed. */
+.fr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.fr .tag {
+  margin-left: auto;
 }
 .bh3 {
   margin: 12px 0 2px;

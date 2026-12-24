@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createBody, isProblem, BODY_DEF } from '../../src/domain/body.js';
+import { createBody, isProblem, rangeOf, inRange, BODY_DEF } from '../../src/domain/body.js';
 import { add } from '../../src/domain/util.js';
 
 // Made-up numbers throughout: a 90 kg person losing 0.5 kg a week.
@@ -255,5 +255,28 @@ describe('weeks table and checkpoint', () => {
     expect(t.pts).toHaveLength(10);
     expect(t.pts.at(-1)).toMatchObject({ i: 55, date: END, v: 90 });
     expect(t.line.at(-1).v).toBeCloseTo(90 + (0.5 / 7) * 3, 6);
+  });
+});
+
+describe('targets as ranges', () => {
+  it('rounds to numbers a person would say', () => {
+    expect(rangeOf('kcal', 2400)).toEqual({ lo: 2300, hi: 2500 });
+    expect(rangeOf('protein', 170)).toEqual({ lo: 160, hi: 185 });
+    expect(rangeOf('steps', 10000)).toEqual({ lo: 9000, hi: 11000 });
+  });
+  it('has no range without a target', () => {
+    for (const t of [undefined, null, 0, NaN, '2400']) expect(rangeOf('kcal', t)).toBeNull();
+    expect(rangeOf('carbs', 200)).toBeNull();
+    expect(inRange(2400, null)).toBe('');
+  });
+  it('counts both ends as in', () => {
+    const r = rangeOf('kcal', 2400);
+    expect([2299, 2300, 2500, 2501, null].map((v) => inRange(v, r))).toEqual([
+      'under',
+      'in',
+      'in',
+      'over',
+      '',
+    ]);
   });
 });

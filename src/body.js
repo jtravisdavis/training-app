@@ -9,7 +9,8 @@
 //   config/body      targets, edited here
 //   config/checkin   the lean-share adjustment, set at the weekly check-in, shown read-only
 import { esc, ymd, pd, add, short, dated, weekday, signed, num, LB } from './domain/util.js';
-import { createBody, isProblem } from './domain/body.js';
+import { createBody, inRange, isProblem, rangeOf } from './domain/body.js';
+import { bodyLines } from './domain/review.js';
 
 const $ = (s) => document.querySelector(s);
 const f1 = (v, dp = 1) => (v == null || !isFinite(v) ? '–' : Number(v).toFixed(dp));
@@ -32,7 +33,9 @@ let db = null,
   saveT = null,
   targetsTyped = false,
   allScans = false,
-  started = false;
+  started = false,
+  // Counts the changes to the daily numbers.
+  version = 0;
 
 const model = () =>
   createBody({
@@ -70,12 +73,12 @@ function renderHero(b) {
     cell(
       'Rate, 21-day trend',
       r == null ? '–' : signed(r * 100, 2) + '% <span class="small">a week</span>',
-      r == null ? 'Needs 2 weeks of weights' : target,
+      r == null ? 'Needs 2 weeks' : target,
     ) +
     cell(
-      'Body fat',
+      'Body fat, DEXA',
       e ? f1(e.pf * 100) + '%' : '–',
-      e ? `± ${f1((e.pm / w) * 100)} points, DEXA scale` : 'Needs DEXA and weights',
+      e ? `± ${f1((e.pm / w) * 100)} points` : 'Needs a DEXA',
     ) +
     cell(
       'Fat-free mass',
@@ -148,17 +151,17 @@ function renderChart(b) {
   let g = [hi, (hi + lo) / 2, lo]
     .map(
       (v, i) =>
-        `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>${i === 1 ? '' : `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`}`,
+        `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>${i === 1 ? '' : `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="13" fill="var(--mute)">${v}</text>`}`,
     )
     .join('');
   const ck = b.cfg.checkpointKg;
   if (ctx.phase().phase === 'Cut' && typeof ck === 'number' && ck >= lo && ck <= hi)
-    g += `<line x1="${L}" x2="${W - R}" y1="${y(ck)}" y2="${y(ck)}" stroke="var(--green)" stroke-dasharray="6 4"/><text x="${W - R - 4}" y="${y(ck) - 4}" text-anchor="end" font-size="12" fill="var(--green)">Checkpoint</text>`;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(ck)}" y2="${y(ck)}" stroke="var(--green)" stroke-dasharray="6 4"/><text x="${W - R - 4}" y="${y(ck) - 4}" text-anchor="end" font-size="13" fill="var(--green)">Checkpoint</text>`;
   const a = b.anchor(date);
   if (a && a.date >= t.start && a.date <= date) {
     const i = Math.round((pd(a.date) - pd(t.start)) / 864e5),
       side = x(i) < L + 24 ? 'start' : x(i) > W - R - 24 ? 'end' : 'middle';
-    g += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="var(--mute)" stroke-dasharray="4 4"/><text x="${x(i)}" y="${T - 6}" text-anchor="${side}" font-size="12" fill="var(--mute)">DEXA</text>`;
+    g += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="var(--mute)" stroke-dasharray="4 4"/><text x="${x(i)}" y="${T - 6}" text-anchor="${side}" font-size="13" fill="var(--mute)">DEXA</text>`;
   }
   g += t.pts
     .map(
@@ -204,14 +207,24 @@ function renderFood(b) {
     c = b.cfg,
     kcalT = (i?.type && c.kcalByType?.[i.type]) || c.kcal,
     steps = days[date]?.steps;
-  const of = (v, t, unit) => `<b>${int(v)}${t ? ' of ' + int(t) : ''}${unit}</b>`;
+  // A target is a range: landing anywhere in it is on target. The day itself is still running, so today
+  // says how far it is and does not call it low.
+  const say = (kind, v, t, unit) => {
+    const r = rangeOf(kind, t),
+      at = inRange(v, r),
+      word =
+        !at || (at === 'under' && date === ctx.today)
+          ? ''
+          : { in: 'in range', under: 'under', over: 'over' }[at];
+    return `<div class="fr"><b>${int(v)}${unit}</b>${r ? `<span class="small">${int(r.lo)} to ${int(r.hi)}</span>` : ''}${word ? `<span class="tag plain ${at === 'in' ? 'green' : 'grey'}">${word}</span>` : ''}</div>`;
+  };
   let h = `<span class="small">${date === ctx.today ? "Today's food" : 'Food, ' + weekday(date)}${i?.type ? `, ${esc(i.type)} day` : ''}</span>`;
   h += i
-    ? of(i.kcal, kcalT, ' kcal') +
-      of(i.p, c.protein, ' g protein') +
+    ? say('kcal', i.kcal, kcalT, ' kcal') +
+      say('protein', i.p, c.protein, ' g protein') +
       `<span class="small">Carbs ${int(i.c)} g, fat ${int(i.fat)} g. From Ăn Gì.</span>`
     : '<span class="small">No total for this day yet. Ăn Gì sends it once a day, after the day has ended.</span>';
-  if (steps != null) h += of(steps, c.steps, ' steps');
+  if (steps != null) h += say('steps', steps, c.steps, ' steps');
   $('#bd-food').innerHTML = h;
 }
 
@@ -363,6 +376,7 @@ async function saveDay(done = false) {
   for (const k of keys) touched.delete(k);
   o.saved = new Date().toISOString();
   days[d] = o;
+  version++;
   try {
     await db.collection('days').doc(d).set(o);
     if (date === d && !touched.size)
@@ -417,6 +431,16 @@ async function saveTargets(e) {
   }
 }
 
+/** The Body tab in words, for the coach. The caller checks that this was switched on. */
+export const bodyForCoach = () =>
+  started ? bodyLines({ body: model(), dexa, inbody, today: ctx.today }) : 'Body data: none on this device.';
+/** Sleep, food and steps by date, to look for patterns with the lifts. Stays on the device. */
+export const bodyDaily = () => ({
+  version,
+  sleep: (d) => days[d]?.sleep,
+  kcal: (d) => intake[d]?.kcal,
+  steps: (d) => days[d]?.steps,
+});
 /** Everything the Body tab holds, for the JSON backup. */
 export const bodyBackup = () => ({ days, intake, inbody, dexa, config: cfg, checkin });
 
@@ -465,6 +489,7 @@ export function startBody(store, c) {
     const o = {};
     for (const d of s.docs) o[d.id] = d.data();
     set(o);
+    version++;
     redraw();
   };
   db.collection('days').onSnapshot(

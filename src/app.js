@@ -1,6 +1,15 @@
 import { use, loadHistory, standalone } from './platform/index.js';
 import { initStandalone, syncLine } from './standalone.js';
-import { renderBody, startBody, bodyNewDay, bodyBackup, restoreBody } from './body.js';
+import {
+  renderBody,
+  startBody,
+  bodyNewDay,
+  bodyBackup,
+  restoreBody,
+  bodyForCoach,
+  bodyDaily,
+} from './body.js';
+import { aiUse } from './platform/coach.js';
 import {
   esc,
   pad,
@@ -33,7 +42,20 @@ import {
   ANCH,
   BANDS,
   WD,
+  fits,
 } from './domain/library.js';
+import { brief, cue, finishLines, swaps, topSet } from './domain/suggest.js';
+import {
+  coachRules,
+  explainTask,
+  noteFor,
+  readReview,
+  reviewDue,
+  reviewTask,
+  shown,
+} from './domain/review.js';
+import { ENOUGH, patterns } from './domain/patterns.js';
+import { flip, isOn } from './switches.js';
 import {
   bestE,
   cardioTxt,
@@ -208,45 +230,6 @@ function liftStatus(ex, g, excl) {
         : 'add a 2 second pause or slow the lowering.'),
   };
 }
-function cue(ex, plan, last) {
-  const I = info(ex);
-  if (I.c) return null;
-  const [lo, hi] = String(plan.r || I.r.join('-'))
-    .split('-')
-    .map(Number);
-  if (!last) return { t: 'No history. Pick a load you can lift for ' + hi + ' close to failure.', k: '' };
-  const w = last.sets.slice(0, plan.sets || 2),
-    kg = w[0].kg,
-    inc = I.inc || 2.5,
-    bw = !kg;
-  if (w.every((s) => s.reps >= hi) && w.length >= Math.min(2, plan.sets || 2))
-    return {
-      t: bw
-        ? 'Hit ' + hi + ' on every set. Add load or slow the eccentric.'
-        : 'Add load: ' + fmt(kg + inc) + ' kg. Every set hit ' + hi + ' last time.',
-      k: 'up',
-      kg: bw ? 0 : kg + inc,
-    };
-  if (w[0].reps < lo)
-    return {
-      t:
-        'Hold ' +
-        (bw ? 'bodyweight' : fmt(kg) + ' kg') +
-        '. Set 1 was ' +
-        w[0].reps +
-        ', under ' +
-        lo +
-        '. Get back into range first.',
-      k: 'hold',
-      kg,
-    };
-  return {
-    t: 'Same ' + (bw ? 'load' : fmt(kg) + ' kg') + '. Beat ' + w[0].reps + ' reps on set 1.',
-    k: '',
-    kg,
-  };
-}
-
 // ---------- cardio and VO2 ----------
 const HR4 = [166, 175],
   HRZ2 = [112, 130],
@@ -299,7 +282,7 @@ const gridlines = (vs, L, x2, y) =>
   vs
     .map(
       (v, i) =>
-        `<line x1="${L}" x2="${x2}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>${i && i < vs.length - 1 ? '' : `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${fmt(v)}</text>`}`,
+        `<line x1="${L}" x2="${x2}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>${i && i < vs.length - 1 ? '' : `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="13" fill="var(--mute)">${fmt(v)}</text>`}`,
     )
     .join('');
 let vo2 = [];
@@ -340,7 +323,7 @@ function vo2Chart(svg) {
     x = (d) => L + ((pd(d).getTime() - t0) / (t1 - t0 || 1)) * (W - L - R),
     y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - B);
   let g = gridlines([Math.ceil(lo / 2) * 2], L, W - R, y);
-  g += `<line x1="${L}" x2="${W - R}" y1="${y(VO2GOAL)}" y2="${y(VO2GOAL)}" stroke="var(--green)" stroke-width="2" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(VO2GOAL) - 5}" text-anchor="end" font-size="12" font-weight="600" fill="var(--green)">Goal ${VO2GOAL}</text>`;
+  g += `<line x1="${L}" x2="${W - R}" y1="${y(VO2GOAL)}" y2="${y(VO2GOAL)}" stroke="var(--green)" stroke-width="2" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(VO2GOAL) - 5}" text-anchor="end" font-size="13" font-weight="600" fill="var(--green)">Goal ${VO2GOAL}</text>`;
   const w = vo2.filter((q) => q.src !== 'Lab'),
     lab = vo2.filter((q) => q.src === 'Lab');
   if (w.length > 1)
@@ -355,10 +338,10 @@ function vo2Chart(svg) {
     lab
       .map(
         (q) =>
-          `<rect x="${x(q.date) - 5}" y="${y(q.v) - 5}" width="10" height="10" fill="var(--ink)"><title>${esc(dated(q.date))} Lab ${fmt(q.v)}</title></rect><text x="${Math.min(x(q.date) + 9, W - R - 24)}" y="${y(q.v) + 4}" font-size="12" font-weight="600" fill="var(--ink)">${fmt(q.v)}</text>`,
+          `<rect x="${x(q.date) - 5}" y="${y(q.v) - 5}" width="10" height="10" fill="var(--ink)"><title>${esc(dated(q.date))} Lab ${fmt(q.v)}</title></rect><text x="${Math.min(x(q.date) + 9, W - R - 24)}" y="${y(q.v) + 4}" font-size="13" font-weight="600" fill="var(--ink)">${fmt(q.v)}</text>`,
       )
       .join('');
-  g += `<text x="${L}" y="${H - 5}" font-size="12" fill="var(--mute)">${esc(short(ymd(new Date(t0))))}</text><text x="${W - R}" y="${H - 5}" text-anchor="end" font-size="12" fill="var(--mute)">today</text>`;
+  g += `<text x="${L}" y="${H - 5}" font-size="13" fill="var(--mute)">${esc(short(ymd(new Date(t0))))}</text><text x="${W - R}" y="${H - 5}" text-anchor="end" font-size="13" fill="var(--mute)">today</text>`;
   svg.innerHTML = g;
 }
 let vSrc = 'Watch';
@@ -499,7 +482,9 @@ let draft = null,
   menuI = null,
   ent = {},
   scrollTo = null,
-  undoSnap = null;
+  undoSnap = null,
+  // The lift that was finished just now: its check mark moves once.
+  justDone = -1;
 /** A stored session opened for editing, with any note that was typed but not saved yet. */
 function opened(s) {
   const d = structuredClone(s),
@@ -531,6 +516,16 @@ function ensureDraft() {
 }
 const planOf = (it) => it.plan || { sets: 2, r: (info(it.ex).r || [8, 12]).join('-') };
 const isDone = (it) => (info(it.ex).c ? !!it.cardio : it.sets.length >= planOf(it).sets);
+/**
+ * Whether a lift shows its whole card. Always so for the next one, its superset partner and a lift that has
+ * sets but not all of them: logging in order never takes a tap to open something.
+ */
+const mustOpen = (it, i, next) =>
+  !isDone(it) && (!isOn('fold') || i === next || !!it.sets?.length || (next >= 0 && partner(next) === i));
+const showsCard = (it, i, next) => i === openI || mustOpen(it, i, next);
+/** The equipment at hand, for what to swap to. */
+const kitNow = () =>
+  draft.kit && draft.kit !== 'Gym' ? draft.kit : draft.gym === 'Hotel' ? 'Hotel gym' : 'Gym';
 // What stands in the entry boxes, by exercise (and its count, when a day has it twice), so that removing or
 // adding another exercise does not disturb it.
 function entKey(it, i) {
@@ -652,9 +647,15 @@ function renderToday() {
   const next = draft.items.findIndex((it) => !isDone(it)),
     back = focusSpot();
   $('#t-list').innerHTML = draft.items.length
-    ? draft.items.map((it, i) => (isDone(it) && i !== openI ? mini(it, i) : card(it, i, i === next))).join('')
+    ? draft.items
+        .map((it, i) =>
+          showsCard(it, i, next) ? card(it, i, next) : isDone(it) ? mini(it, i) : ahead(it, i),
+        )
+        .join('')
     : '<div class="empty">Rest day on the plan. Tap Change to train anyway, or add Zone 2 below.</div>';
+  justDone = -1;
   back?.();
+  renderBrief();
   $('#t-add').innerHTML = '<option value="">Add an exercise…</option>' + exByMuscle();
   if (document.activeElement !== $('#t-note')) $('#t-note').value = draft.note || '';
   $('#t-finish').textContent =
@@ -667,6 +668,11 @@ function renderToday() {
         : next < 0 && draft.items.length
           ? 'Finish session'
           : 'Finish session early';
+  {
+    const done = draft.end && hasSets(draft) ? finishLines(draft.items.map(liftOf)) : [];
+    $('#t-fin').hidden = !done.length;
+    $('#t-fin').innerHTML = done.map((x) => `<p>${esc(x)}</p>`).join('');
+  }
   if (scrollTo != null) {
     const el = $(`#t-list [data-i="${scrollTo}"]`);
     scrollTo = null;
@@ -678,6 +684,31 @@ function renderToday() {
         }),
       );
   }
+}
+const liftOf = (it) => ({
+  ex: it.ex,
+  plan: planOf(it),
+  sets: it.sets,
+  last: lastPerf(it.ex, draft.gym, draft.id),
+});
+/**
+ * What this session is about, above the first lift. It covers the whole session and stays as it is until
+ * Finish, so logging a set moves nothing on the page.
+ */
+function renderBrief() {
+  const el = $('#t-brief'),
+    b =
+      wd === today && !draft.end
+        ? brief(
+            draft.items.map(liftOf).map((x) => ({
+              ex: x.ex,
+              cue: cue(x.ex, x.plan, x.last),
+              status: liftStatus(x.ex, draft.gym, draft.id),
+            })),
+          )
+        : { line: '', watch: '' };
+  el.hidden = !(b.line || b.watch);
+  el.innerHTML = `${esc(b.line)}${b.watch ? ` <b>${esc(b.watch)}</b>` : ''}`;
 }
 /**
  * A redraw replaces the button that was just used, and a keyboard or screen reader would be sent back to the
@@ -696,14 +727,55 @@ function focusSpot() {
   return () =>
     (
       $(`#t-list .ex[data-i="${i}"] ${key}`) ||
+      (act === 'open' && $(`#t-list .ex[data-i="${i}"] :is([data-act=close], [data-act=log])`)) ||
+      (act === 'close' && $(`#t-list .ex[data-i="${i}"] [data-act=open]`)) ||
       $('#t-list .ex.next [data-act=log]') ||
       $('#t-list [data-act=log]')
     )?.focus({
       preventScroll: true,
     });
 }
+/** Redraw without letting one thing on the page move, whatever opened, closed or arrived above it. */
+function redrawAround(sel) {
+  const top = () => $(sel)?.getBoundingClientRect().top,
+    was = top();
+  renderToday();
+  const now = top();
+  if (was != null && now != null) window.scrollBy({ top: now - was, behavior: 'instant' });
+}
+/** A lift still to come, on one line: what to do today and what was done last time. One tap opens it. */
+function ahead(it, i) {
+  const I = info(it.ex),
+    ssl = ssLabel(i);
+  let line, tag;
+  if (I.c) {
+    const prev = lastCardio(it.ex, draft.id);
+    line = prev ? 'Last ' + esc(cardioTxt(prev.c)) : esc(I.note);
+  } else {
+    const { plan, last } = liftOf(it),
+      c = cue(it.ex, plan, last);
+    tag = liftStatus(it.ex, draft.gym, draft.id);
+    line = `<b class="${c.k}">${esc(c.s[0].toUpperCase() + c.s.slice(1))}</b>${last ? ' · last ' + last.sets.map((s) => esc(setTxt(s))).join(', ') : ''}`;
+  }
+  return `<div class="ex mini ahead" data-i="${i}"><button type="button" data-act="open" aria-expanded="false" aria-label="Open ${esc(it.ex)}"><span><b>${ssl ? `<span class="tag blue">${ssl}</span> ` : ''}${esc(it.ex)}</b>${tag?.tip ? ` <span class="tag ${tag.c}">${esc(tag.tag)}</span>` : ''}<br><span class="small">${line}</span></span></button></div>`;
+}
+/** Up to three lifts for the same muscles that this gym allows, each one tap away. */
+function swapRows(it, title) {
+  const list = swaps(it.ex, {
+    kit: kitNow(),
+    today: draft.items.map((x) => x.ex),
+    last: (n) => lastPerf(n, draft.gym, draft.id),
+  });
+  if (!list.length) return '';
+  return `<div class="swp"><span class="small">${title}</span>${list
+    .map(
+      (x) =>
+        `<button type="button" data-act="swapto" data-ex="${esc(x.ex)}"><span>${esc(x.ex)}</span><span class="small">${[x.same ? 'same muscles' : '', x.last ? 'last ' + esc(setTxt(topSet(x.last.sets))) : ''].filter(Boolean).join(', ')}</span></button>`,
+    )
+    .join('')}</div>`;
+}
 function mini(it, i) {
-  return `<div class="ex mini" data-i="${i}"><button type="button" data-act="open" aria-label="Show ${esc(it.ex)}"><span class="ck">✓</span><span><b>${esc(it.ex)}</b><br><span class="small">${it.cardio ? esc(cardioTxt(it.cardio)) : it.sets.map((s) => esc(setTxt(s))).join(', ')}</span></span></button></div>`;
+  return `<div class="ex mini" data-i="${i}"><button type="button" data-act="open" aria-expanded="false" aria-label="Show ${esc(it.ex)}"><span class="ck${i === justDone ? ' pop' : ''}">✓</span><span><b>${esc(it.ex)}</b><br><span class="small">${it.cardio ? esc(cardioTxt(it.cardio)) : it.sets.map((s) => esc(setTxt(s))).join(', ')}</span></span></button></div>`;
 }
 const stp = (k, lab, v, mode) =>
   `<div class="fld"><span class="small">${lab}</span><div class="stp"><button type="button" data-act="dec" data-k="${k}" aria-label="Less ${lab}">−</button><input data-f="${k}" inputmode="${mode}" enterkeyhint="done" value="${esc(v)}" aria-label="${lab}"><button type="button" data-act="inc" data-k="${k}" aria-label="More ${lab}">+</button></div></div>`;
@@ -721,8 +793,9 @@ function ssLabel(i) {
   if (i > 0 && its[i - 1]?.ss) return String.fromCharCode(64 + k) + '2';
   return '';
 }
-function card(it, i, isNext) {
+function card(it, i, next) {
   const I = info(it.ex),
+    isNext = i === next,
     plan = planOf(it),
     menu = menuI === i ? ' on' : '';
   const swapOpts = swapGroups(it.ex),
@@ -737,8 +810,8 @@ function card(it, i, isNext) {
      ${pi >= 0 ? `<p class="small">Superset with ${esc(draft.items[pi].ex)}: alternate sets, rest after the pair.</p>` : ''}${I.note ? `<p class="small">${esc(I.note)}.</p>` : ''}`,
     head = (
       sub,
-    ) => `<div class="top"><div><h3>${ssl ? `<span class="tag blue">${ssl}</span> ` : ''}${esc(it.ex)}</h3><div class="tgt">${sub}</div></div><button type="button" class="more" data-act="more" aria-expanded="${menuI === i}" aria-label="Options for ${esc(it.ex)}">⋯</button></div>
-   <div class="menu${menu}"><select data-f="swap" aria-label="Swap exercise"><option value="">Swap for…</option>${swapOpts}</select><button type="button" data-act="rm">Remove from today</button>${more}</div>`;
+    ) => `<div class="top"><div><h3>${ssl ? `<span class="tag blue">${ssl}</span> ` : ''}${esc(it.ex)}</h3><div class="tgt">${sub}</div></div>${i === openI && !mustOpen(it, i, next) ? `<button type="button" class="close arrow" data-act="close" aria-expanded="true" aria-label="Close ${esc(it.ex)}"></button>` : ''}<button type="button" class="more arrow" data-act="more" aria-expanded="${menuI === i}" aria-label="Options for ${esc(it.ex)}">⋯</button></div>
+   <div class="menu${menu}">${menu ? swapRows(it, 'Machine taken? Swap for:') : ''}<select data-f="swap" aria-label="Swap exercise"><option value="">Swap for…</option>${swapOpts}</select><button type="button" data-act="rm">Remove from today</button>${more}</div>`;
   if (I.c) {
     const c = { ...it.cardio, ...typedOf(cardioKey(it)) },
       v4 = it.ex === 'Norwegian 4x4',
@@ -763,7 +836,9 @@ function card(it, i, isNext) {
     setup = setupOf(it),
     e = entOf(it, i),
     n = it.sets.length + 1,
-    extra = n > plan.sets;
+    extra = n > plan.sets,
+    note = wd === today ? noteFor(it.ex, reviews, today) : '',
+    away = !menu && !it.sets.length && !fits(it.ex, kitNow());
   const row = (s, j) =>
     editSet && editSet.i === i && editSet.j === j
       ? `<li class="ed"><span class="n">${j + 1}</span><input data-f="ekg" inputmode="decimal" value="${esc(s.kg)}" aria-label="Set ${j + 1} kg">kg ×${I.u ? `<input data-f="el" inputmode="numeric" value="${esc(s.l ?? s.reps)}" aria-label="Left reps">L <input data-f="er" inputmode="numeric" value="${esc(s.r ?? s.reps)}" aria-label="Right reps">R` : `<input data-f="ereps" inputmode="numeric" value="${esc(s.reps)}" aria-label="Set ${j + 1} reps">`}<button type="button" class="primary" data-act="esave" data-j="${j}">Save</button><button type="button" data-act="ecancel">Cancel</button></li>`
@@ -771,7 +846,8 @@ function card(it, i, isNext) {
   // The sets done are listed under Log, not above it, so Log stays in the same place from set to set.
   return `<div class="ex ${isNext ? 'next' : ''} ${isDone(it) ? 'done' : ''}" data-i="${i}">${head(`<b>${esc(plan.sets)} set${plan.sets > 1 ? 's' : ''} × ${esc(plan.r)}</b>${I.u ? ' · each side' : ''}${pi >= 0 ? ' · with ' + esc(draft.items[pi].ex) : ''}`)}
    ${last ? `<div class="last"><span class="small">Last · ${esc(short(last.date))}${last.gym ? ' · ' + esc(last.gym) : ''}${!last.gym ? ' · gym not recorded' : last.gym !== draft.gym ? ' (other gym)' : ''}</span>${st ? ` <span class="tag ${st.c}" title="Best set, last 3 sessions">${esc(st.tag)}</span>` : ''}<br><span class="num" style="font-size:19px">${last.sets.map((s) => esc(setTxt(s))).join(', ')}</span>${last.note ? '<br><span class="small">' + esc(last.note) + '</span>' : ''}</div>` : ''}
-   ${c ? `<div class="cue ${c.k}">${esc(c.t)}</div>` : ''}${st?.tip ? `<div class="stip ${st.c}">${esc(st.tip)}</div>` : ''}
+   ${c ? `<div class="cue ${c.k}">${esc(c.t)}</div>` : ''}${st?.tip ? `<div class="stip ${st.c}">${esc(st.tip)}</div>` : ''}${note ? `<div class="stip blue"><b>Coach:</b> ${esc(note)}</div>` : ''}
+   ${away ? swapRows(it, 'Often missing in a hotel gym. Swap for:') : ''}
    <div class="setl small" ${setup ? '' : 'hidden'}>${esc(setup)}</div>
    <div class="entry ${I.u ? 'uni' : ''}">${stp('kg', kgLabel(I), e.kg, 'decimal')}${I.u ? stp('l', 'Left reps', e.l, 'numeric') + stp('r', 'Right reps', e.r, 'numeric') : stp('reps', 'Reps', e.reps, 'numeric')}
     ${I.pl ? `<div class="plates small" aria-live="polite">${esc(plateTxt(it.ex, e.kg))}</div>` : ''}
@@ -919,11 +995,13 @@ function syncUI() {
 addEventListener('online', () => {
   retryN = 0;
   flush();
+  autoSoon();
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   checkDay();
   flush();
+  autoSoon();
 });
 addEventListener('pageshow', () => checkDay());
 setInterval(() => typing() || checkDay(), 30000);
@@ -1127,6 +1205,7 @@ function logSet(el, i) {
     ptLeft = pt && !isDone(pt);
   if (isDone(it) && it.sets.length === planOf(it).sets) {
     openI = null;
+    justDone = i;
     const nx = draft.items.findIndex((x) => !isDone(x));
     if (nx >= 0) scrollTo = nx;
   }
@@ -1145,14 +1224,19 @@ $('#t-list').addEventListener('click', (e) => {
     i = +el.dataset.i,
     it = draft.items[i],
     act = b.dataset.act;
-  if (act === 'open') {
-    openI = i;
-    renderToday();
+  if (act === 'open' || act === 'close') {
+    openI = act === 'open' ? i : null;
+    menuI = editSet = null;
+    redrawAround(`#t-list [data-i="${i}"]`);
     return;
   }
   if (act === 'more') {
     menuI = menuI === i ? null : i;
     renderToday();
+    return;
+  }
+  if (act === 'swapto') {
+    swapTo(i, b.dataset.ex);
     return;
   }
   if (act === 'rm') {
@@ -1369,30 +1453,7 @@ $('#t-list').addEventListener('change', (e) => {
     line.textContent = to.trim();
     line.hidden = !to.trim();
   }
-  if (f === 'swap' && to) {
-    snap();
-    const was = it.ex,
-      n = it.cardio ? 1 : it.sets.length;
-    menuI = openI = null;
-    if (n) splitSwap(it, i, to, n);
-    else {
-      it.note = (it.note ? it.note + '; ' : '') + 'swapped from ' + was;
-      it.ex = to;
-    }
-    if (curSession()) save(true);
-    renderToday();
-    toast(
-      n
-        ? (it.cardio ? 'What you logged stays' : n + ' set' + (n > 1 ? 's stay' : ' stays')) +
-            ' on ' +
-            was +
-            '. ' +
-            to +
-            ' added.'
-        : 'Swapped to ' + to,
-      true,
-    );
-  }
+  if (f === 'swap' && to) swapTo(i, to);
   if (f === 'rename' && to) {
     snap();
     it.ex = to;
@@ -1402,6 +1463,33 @@ $('#t-list').addEventListener('change', (e) => {
     toast('Sets moved to ' + to, true);
   }
 });
+/** Do another lift instead. Sets already logged stay on the lift they were done on. */
+function swapTo(i, to) {
+  snap();
+  const it = draft.items[i],
+    was = it.ex,
+    n = it.cardio ? 1 : it.sets.length;
+  menuI = null;
+  openI = i;
+  if (n) openI = splitSwap(it, i, to, n);
+  else {
+    it.note = (it.note ? it.note + '; ' : '') + 'swapped from ' + was;
+    it.ex = to;
+  }
+  if (curSession()) save(true);
+  renderToday();
+  toast(
+    n
+      ? (it.cardio ? 'What you logged stays' : n + ' set' + (n > 1 ? 's stay' : ' stays')) +
+          ' on ' +
+          was +
+          '. ' +
+          to +
+          ' added.'
+      : 'Swapped to ' + to,
+    true,
+  );
+}
 /** Swap part-way through: the sets done stay with the lift they were done on, the rest go to the new one. */
 function splitSwap(it, i, to, n) {
   const pl = planOf(it),
@@ -1420,7 +1508,7 @@ function splitSwap(it, i, to, n) {
   }
   const j = second ? i : i + 1;
   draft.items.splice(j, 0, nu);
-  scrollTo = j;
+  return (scrollTo = j);
 }
 function saveSetup(it, t) {
   t = t.trim();
@@ -1438,7 +1526,7 @@ $('#t-add').addEventListener('change', (e) => {
   if (!ex) return;
   const I = info(ex);
   draft.items.push({ ex, plan: { sets: I.c ? 1 : 2, r: (I.r || [8, 12]).join('-') }, sets: [] });
-  scrollTo = draft.items.length - 1;
+  scrollTo = openI = draft.items.length - 1;
   if (curSession()) save();
   renderToday();
 });
@@ -2114,17 +2202,18 @@ function renderProgress() {
     const st = liftStatus(a, 'Steel');
     return `<div><span>${esc(a)}</span><svg data-k="${k}" viewBox="0 0 46 24" role="img" aria-label="${esc(a)}, the last 6 months"></svg><span class="big num">${cs[k].a == null ? '–' : fmt(cs[k].a) + ' kg'}</span>${st ? `<span class="tag plain ${st.c}">${esc(st.tag)}</span>` : '<span class="small">too few</span>'}</div>`;
   }).join('');
-  $('#p-lean').innerHTML =
-    'Lean-loss check, best sets of the last 4 weeks against the 4 before: ' +
-    ANCH.map((a, k) => {
-      const p = cs[k].p;
-      return (
-        esc(a) +
-        ' ' +
-        (p == null ? 'not enough sessions' : p < -5 ? `<b class="warn">${signed(p)}%</b>` : signed(p) + '%')
-      );
-    }).join(', ') +
-    '. Two down more than 5% is the flag.';
+  {
+    // Names only: a second percentage beside the verdict above read as a second verdict.
+    const seen = ANCH.filter((a, k) => cs[k].p != null),
+      down = ANCH.filter((a, k) => cs[k].p != null && cs[k].p < -5);
+    $('#p-lean').textContent =
+      'Muscle-loss check, the last 4 weeks against the 4 before: ' +
+      (seen.length < 2
+        ? 'not enough sessions yet.'
+        : (down.length ? down.join(' and ') : 'no anchor lift') +
+          (down.length > 1 ? ' are' : ' is') +
+          ' down more than 5%. Two or more is the flag.');
+  }
   document.querySelectorAll('#p-anch svg').forEach((sv) =>
     spark(
       sv,
@@ -2132,6 +2221,7 @@ function renderProgress() {
     ),
   );
   $('#p-sub').textContent = leanLoss() ? 'Two anchors down more than 5%' : '';
+  renderOut();
   const freq = {};
   for (const s of allSessions())
     for (const i of s.items) if (i.sets?.length) freq[i.ex] = (freq[i.ex] || 0) + 1;
@@ -2186,6 +2276,79 @@ function renderProgress() {
       )
       .join('') || '<li class="small">No history yet.</li>';
 }
+
+// ---------- What stands out: patterns the app finds and tests by itself ----------
+let outKey = '',
+  out = null,
+  // What Claude made of a pattern, by its sentence. Kept until the app closes.
+  why = {},
+  whyBusy = '';
+/** Worked out again only when something was logged: Progress is redrawn often. */
+function standsOut() {
+  const b = standalone ? bodyDaily() : null,
+    S = allSessions().filter((s) => s.date <= today && hasSets(s)),
+    key = [today, S.length, S.reduce((a, s) => (s.saved > a ? s.saved : a), ''), b?.version].join('|');
+  if (key !== outKey) {
+    outKey = key;
+    out = patterns({
+      today,
+      sessions: S.map((s) => ({ ...s, skip: s.gym === 'Hotel' })),
+      sleep: b?.sleep,
+      kcal: b?.kcal,
+      steps: b?.steps,
+    });
+  }
+  return out;
+}
+/** Whether the coach may read the Body tab. Off until it is switched on, and never inside Claude. */
+const seesBody = () => standalone && isOn('body');
+function renderOut() {
+  const { found, waiting } = standsOut(),
+    // The Body tab is not there inside Claude, so its questions are not either.
+    wait = waiting.filter((w) => standalone || ['gap', 'vol'].includes(w.key));
+  $('#p-outl').innerHTML =
+    found
+      .map((x) => {
+        const w = why[x.text],
+          ask =
+            !sample || w
+              ? ''
+              : x.body && !seesBody()
+                ? '<button type="button" class="link" data-act="bodysw">To ask the coach about this, switch on Body data in Settings</button>'
+                : `<button type="button" data-act="why" data-key="${x.key}" ${whyBusy ? 'disabled' : ''}>${whyBusy === x.key ? 'Asking the coach…' : 'Ask the coach why'}</button>`;
+        return `<div class="find"><p><span class="tag ${x.level === 'clear' ? 'green' : 'amber'}">${x.level === 'clear' ? 'Clear' : 'Early sign'}</span> ${esc(x.text)}</p>${w ? `<p class="why">${esc(w)}</p>` : ''}${ask}</div>`;
+      })
+      .join('') ||
+    `<p>${wait.length === 5 || (!standalone && wait.length === 2) ? 'Not enough sessions yet.' : 'Nothing stands out in the last 6 months. That is the usual result.'}</p>`;
+  $('#p-outw').textContent = wait.length
+    ? `Too early to tell for ${wait.map((w) => `${w.name} (${w.have} of ${ENOUGH} sessions)`).join(', ')}.`
+    : '';
+  $('#p-outw').hidden = !wait.length;
+}
+async function askWhy(key) {
+  const x = out?.found.find((y) => y.key === key);
+  if (!x || whyBusy || !sample || (x.body && !seesBody())) return;
+  whyBusy = key;
+  $('#p-outm').textContent = '';
+  renderOut();
+  try {
+    const r = await sample(
+      [{ role: 'user', content: coachPrompt(coachCtx(), explainTask(x)) }],
+      forTask('explain', { cache: false }),
+    );
+    if (r?.text?.trim()) why[x.text] = r.text.trim();
+    else $('#p-outm').textContent = 'No answer came back. Try again.';
+  } catch (e) {
+    $('#p-outm').textContent = coachErr(e);
+  }
+  whyBusy = '';
+  if (view === 'progress') renderOut();
+}
+$('#p-outl').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-act]');
+  if (b?.dataset.act === 'why') askWhy(b.dataset.key);
+  if (b?.dataset.act === 'bodysw') toSettings();
+});
 $('#p-gymf').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -2275,7 +2438,62 @@ function renderPlan() {
     .join('');
   for (const [id, k] of Object.entries(SET_F)) $(id).value = pset[k] ?? cfg[k] ?? '';
   renderSig();
+  renderSwitches();
   planValues();
+}
+// ---------- quick switches ----------
+/** Each one is a plain sentence of what happens while it is on. The last two need the coach's own key. */
+const SW = [
+  ['fold', 'Fold lifts still to come', 'Today shows the next lift in full and the rest on one line each.'],
+  ['motion', 'Icon motion', 'Small movements when you tap a tab or finish a lift.'],
+  [
+    'review',
+    'Write the Monday review by itself',
+    'Last week, once a week, the first time the app is open and online. Needs the coach key.',
+  ],
+  [
+    'body',
+    'Let the coach see Body data',
+    'Sends weekly averages of weight, sleep, steps and food, and your scans, to Claude with each question and review. Anthropic keeps requests for 30 days.',
+  ],
+];
+function renderSwitches() {
+  $('#s-sw').innerHTML = SW.filter(([k]) => standalone || k === 'fold' || k === 'motion')
+    .map(
+      ([k, name, what]) =>
+        `<button type="button" class="qrow sw" role="switch" data-k="${k}" aria-checked="${isOn(k)}"><span><b>${name}</b><span class="small">${what}</span></span><i aria-hidden="true"></i></button>`,
+    )
+    .join('');
+  const u = standalone ? aiUse() : null,
+    el = $('#s-cost');
+  el.hidden = !u || !(sample || u.calls);
+  if (!u) return;
+  const of = (k) => u.by[k] || 0,
+    usd = (v) => '$' + v.toFixed(2);
+  el.textContent = u.calls
+    ? `Claude this month on this device: about ${usd(u.cost)} for ${plural(u.calls, 'request')} (reviews ${usd(of('review'))}, questions ${usd(of('ask') + of('explain'))}, photos ${usd(of('photos'))}).` +
+      (u.safe ? ` The older model answered ${u.safe} of them.` : '')
+    : 'Claude this month on this device: nothing yet.';
+}
+function still() {
+  document.documentElement.classList.toggle('still', !isOn('motion'));
+}
+still();
+$('#s-sw').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-k]');
+  if (!b) return;
+  const on = flip(b.dataset.k);
+  b.setAttribute('aria-checked', on);
+  still();
+  // Earlier answers may quote Body numbers and would go along with the next question.
+  if (b.dataset.k === 'body') clearCoach();
+  if (b.dataset.k === 'review' && on) autoSoon();
+});
+function toSettings() {
+  location.hash = '#plan';
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => $('#s-title').scrollIntoView({ block: 'start', behavior: 'instant' })),
+  );
 }
 $('#pl-days').addEventListener(
   'toggle',
@@ -2448,6 +2666,8 @@ const sessLine = (s) =>
     )
     .join('; ') +
   (s.note ? ` | note: ${s.note}` : '');
+/** Reviews that may go to Claude: one written with Body data in it stays here while that switch is off. */
+const openReviews = () => Object.values(reviews).filter((r) => !r.body || seesBody());
 function coachCtx() {
   const [lo, hi] = BANDS[cfg.phase] || BANDS.Cut,
     wks = (d) => (d ? Math.ceil((pd(d) - pd(today)) / (7 * 864e5)) : null),
@@ -2541,7 +2761,7 @@ function coachCtx() {
         .join('; ') || 'none logged'),
   );
   {
-    const rv = Object.values(reviews)
+    const rv = openReviews()
       .sort((a, b) => (a.week < b.week ? 1 : -1))
       .slice(0, 3);
     if (rv.length)
@@ -2550,6 +2770,7 @@ function coachCtx() {
           rv.map((r) => 'Week of ' + r.week + ': ' + String(r.text || '').slice(0, 1400)).join('\n---\n'),
       );
   }
+  if (seesBody()) L.push(bodyForCoach());
   const f = {};
   for (const s of allSessions())
     for (const it of s.items) if (it.sets?.length) f[it.ex] = (f[it.ex] || 0) + 1;
@@ -2563,10 +2784,11 @@ function coachCtx() {
   );
   return L.join('\n\n');
 }
-const C_RULES = `You are the strength coach inside one lifter's training log app. Answer only from the data below and from well-established training science.
-His rules: 2 hard working sets per exercise taken close to failure; a fixed weekly template; double progression (add load once every set reaches the top of the rep range); weekly sets counted as direct 1.0, strong secondary 0.5, weak secondary 0.25; a floor of 2 sessions every week, including travel weeks; squats stay at 2 sets. Smith machine loads are plates only. Loads are in kg.
-Style: plain text only, no markdown, no headings, no asterisks. Lead with the answer. Be direct and specific with numbers (loads, reps, sets, dates). Short: under 180 words unless he asks for detail. No praise, no filler, no em dashes. If the data cannot answer the question, say what is missing. Say when the evidence for a recommendation is thin. You cannot see body weight, food or body scans. You cannot change the app: tell him what to change on the Plan tab if a change is needed.
-If you need more than the last weeks for one exercise, call the exercise_history tool.`;
+/** Everything Claude gets in one message: the rules, the log and the question. */
+const coachPrompt = (ctx, q) =>
+  coachRules({ body: seesBody() }) + '\n\n=== HIS DATA ===\n' + ctx + '\n\n=== QUESTION ===\n' + q;
+/** On its own the app picks the model by the job. Inside Claude, Claude does. */
+const forTask = (task, o) => (standalone ? { ...o, task } : o);
 const cTools = [
   {
     name: 'exercise_history',
@@ -2601,6 +2823,35 @@ const cTools = [
     },
   },
 ];
+/** Saved reviews as rows that open. What was open stays open. */
+function reviewList(box, list, openWeek = '') {
+  const open = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.wk));
+  box.textContent = '';
+  for (const r of list) {
+    const d = document.createElement('details'),
+      sm = document.createElement('summary'),
+      tx = document.createElement('div');
+    d.className = 'fold';
+    d.dataset.wk = r.week;
+    d.open = open.has(r.week) || r.week === openWeek;
+    sm.append(Object.assign(document.createElement('span'), { className: 'fl' }));
+    sm.firstChild.textContent = 'Week of ' + dated(r.week);
+    tx.textContent = r.text || '';
+    d.append(sm, tx);
+    box.appendChild(d);
+  }
+}
+/** A review that wrote itself and has not been looked at yet puts a dot on the Coach tab. */
+const unseen = (r) => !!r?.auto && (ls('seenrev') || '') < r.week;
+function seen(week) {
+  if ((ls('seenrev') || '') < week) ls('seenrev', week);
+  coachDot();
+}
+function coachDot() {
+  const on = view !== 'coach' && Object.values(reviews).some(unseen);
+  $('#tab-coach').classList.toggle('new', on);
+  $('#tab-coach').setAttribute('aria-label', on ? 'Coach, new review' : 'Coach');
+}
 function renderCoach() {
   const ok = !!sample,
     wait = sample === undefined;
@@ -2612,36 +2863,36 @@ function renderCoach() {
         .join('')
     : '';
   $('#c-revs').hidden = !ok;
+  $('#c-foot').textContent =
+    'The coach sees your plan, the last 8 weeks of sessions, weekly sets per muscle, the anchor lifts, cardio and its own saved reviews. ' +
+    (seesBody()
+      ? 'It also sees weekly averages of your weight, sleep, steps and food, and your scans. You can switch that off in Settings.'
+      : 'It does not see your weight, food or scans' +
+        (standalone ? '. You can switch that on in Settings.' : '; the Monday check-in covers those.'));
   {
     const m0 = monday(today),
-      wks = (pd(today).getDay() + 6) % 7 < 3 ? [add(m0, -7), m0] : [m0, add(m0, -7)];
+      wks = (pd(today).getDay() + 6) % 7 < 3 ? [add(m0, -7), m0] : [m0, add(m0, -7)],
+      rv = Object.values(reviews).sort((a, b) => (a.week < b.week ? 1 : -1)),
+      fresh = rv[0]?.week >= add(m0, -7) ? rv[0] : null;
     $('#c-rev').innerHTML = ok
       ? wks
           .map((m, k) => {
             const verb = reviews[m] ? 'Redo' : 'Write',
-              when = m === m0 ? 'this week so far' : 'last week';
-            return `<button type="button" class="${k ? '' : 'primary'}" data-wk="${m}" ${cBusy ? 'disabled' : ''}>${k ? `${verb} ${when}` : `${verb} the review for ${when}`}</button>`;
+              when = m === m0 ? 'this week so far' : 'last week',
+              main = !k && !reviews[m];
+            return `<button type="button" class="${main ? 'primary' : ''}" data-wk="${m}" ${cBusy || autoBusy ? 'disabled' : ''}>${k ? `${verb} ${when}` : `${verb} the review for ${when}`}</button>`;
           })
           .join('')
       : '';
-    const rv = Object.values(reviews).sort((a, b) => (a.week < b.week ? 1 : -1));
-    $('#c-savedcard').hidden = !rv.length;
-    const sv = $('#c-saved'),
-      open = new Set([...sv.querySelectorAll('details[open]')].map((d) => d.dataset.wk));
-    sv.textContent = '';
-    for (const r of rv.slice(0, 26)) {
-      const d = document.createElement('details'),
-        sm = document.createElement('summary'),
-        tx = document.createElement('div');
-      d.className = 'fold';
-      d.dataset.wk = r.week;
-      d.open = open.has(r.week);
-      sm.append(Object.assign(document.createElement('span'), { className: 'fl' }));
-      sm.firstChild.textContent = 'Week of ' + dated(r.week);
-      tx.textContent = r.text || '';
-      d.append(sm, tx);
-      sv.appendChild(d);
-    }
+    $('#c-auto').textContent = autoBusy
+      ? 'Writing the review for last week. It takes a minute or two.'
+      : autoMsg;
+    // The newest review stands first, open until it has been read.
+    reviewList($('#c-last'), fresh ? [fresh] : [], fresh && unseen(fresh) ? fresh.week : '');
+    const older = rv.filter((r) => r !== fresh);
+    $('#c-savedcard').hidden = !older.length;
+    reviewList($('#c-saved'), older.slice(0, 26));
+    if (fresh && view === 'coach') seen(fresh.week);
   }
   const log = $('#c-log');
   log.textContent = '';
@@ -2666,15 +2917,55 @@ const COACH_ERR = {
   offline: 'No connection. The coach needs to be online.',
   busy: 'The coach is busy right now. Try again in a minute.',
   refused: 'No answer came back for that question. Try wording it differently.',
+  not_granted: 'The coach needs your permission to ask Claude. Tap Ask and allow it.',
+  rate_limited: 'Too many questions just now. Try again in a minute.',
 };
-const REV = (w) =>
-  `Write the weekly review for the week starting ${w} (Monday to Sunday${w === monday(today) ? ', still in progress today' : ''}). Cover, in this order and in short plain lines: 1) sessions against the 2-session floor and the plan, naming any missed day; 2) sets per muscle against the phase range, naming only the muscles under or over; 3) each anchor lift and any plan lift that went down, with the numbers; 4) cardio against its targets; 5) the one change to make next week, as a single instruction. If an earlier review asked for something, say whether it happened. This answer may run to 230 words.`;
+const coachErr = (e) => COACH_ERR[e?.code] || 'No answer (' + (e?.code || 'error') + '). Try again.';
+/** The lifts a review can leave a note for: the plan, and what was done since the week before. */
+const reviewLifts = (week) => [
+  ...new Set(
+    [
+      ...tpl.days.flatMap((d) => d.items),
+      ...allSessions()
+        .filter((s) => s.date >= add(week, -7) && s.date <= today)
+        .flatMap((s) => s.items.filter((i) => i.sets?.length)),
+    ]
+      .map((i) => i.ex)
+      .filter((x) => !info(x).c),
+  ),
+];
+const taskFor = (week) =>
+  reviewTask(week, {
+    running: week === monday(today),
+    before: openReviews()
+      .filter((r) => r.week < week)
+      .sort((a, b) => (a.week < b.week ? 1 : -1))[0],
+    lifts: reviewLifts(week),
+  });
+/**
+ * Keep a finished review, with what the app reads from it. Settles once it is stored.
+ * @param {object} how
+ * @param {boolean} how.body whether Body data went into the question, which the switch may no longer say
+ * @param {boolean} [how.auto] it wrote itself
+ */
+async function keepReview(week, text, { body, auto }) {
+  const doc = {
+    week,
+    made: new Date().toISOString(),
+    ...(body ? { body: true } : {}),
+    ...(auto ? { auto: true } : {}),
+    ...readReview(text, reviewLifts(week)),
+  };
+  reviews[week] = doc;
+  if (db) await db.collection('reviews').doc(week).set(doc);
+  return doc;
+}
 async function ask(q, rev) {
   q = String(q || '').trim();
   if (!q || cBusy || !sample) return;
   if (!cMsgs.length || rev) cCtx = coachCtx();
   if (rev) cMsgs = [];
-  cMsgs.push({ role: 'user', content: q, ...(rev ? { send: REV(rev) } : {}) });
+  cMsgs.push({ role: 'user', content: q, ...(rev ? { send: taskFor(rev) } : {}) });
   const a = { role: 'assistant', content: '', wait: true };
   cMsgs.push(a);
   cBusy = true;
@@ -2690,32 +2981,33 @@ async function ask(q, rev) {
   };
   const msgs = cMsgs.slice(0, -1).map((m, i) => ({
     role: m.role,
-    content:
-      i === 0
-        ? C_RULES + '\n\n=== HIS DATA ===\n' + cCtx + '\n\n=== QUESTION ===\n' + (m.send || m.content)
-        : m.send || m.content,
+    content: i === 0 ? coachPrompt(cCtx, m.send || m.content) : m.send || m.content,
   }));
   cAbort = new AbortController();
+  const body = seesBody();
   try {
-    const r = await sample(msgs, {
-      onText: ({ text }) => {
-        a.content = text;
-        live();
-      },
-      signal: cAbort.signal,
-      tools: cTools,
-      cache: false,
-    });
-    a.content = (r?.text || a.content || '').trim() || 'No answer came back. Ask again.';
+    const r = await sample(
+      msgs,
+      forTask(rev ? 'review' : 'ask', {
+        onText: ({ text }) => {
+          a.content = rev ? shown(text) : text;
+          live();
+        },
+        signal: cAbort.signal,
+        tools: cTools,
+        cache: false,
+      }),
+    );
+    const said = r?.text?.trim() || '';
+    a.content = (rev ? shown(said) : said) || a.content.trim() || 'No answer came back. Ask again.';
     a.wait = false;
     if (r?.truncated) a.content += '\n(Answer cut short. Ask for the rest.)';
-    if (rev && r?.text?.trim()) {
-      const doc = { week: rev, made: new Date().toISOString(), text: r.text.trim() };
-      reviews[rev] = doc;
-      if (db)
-        db.collection('reviews')
-          .doc(rev)
-          .set(doc)
+    if (rev && shown(said)) {
+      const stored = keepReview(rev, said, { body });
+      seen(rev);
+      if (!db) $('#c-msg').textContent = 'Review written but not saved in this view.';
+      else
+        stored
           .then(() => {
             $('#c-msg').textContent = 'Review saved under Saved reviews.';
           })
@@ -2723,18 +3015,12 @@ async function ask(q, rev) {
             $('#c-msg').textContent =
               'Review written but not saved (no connection). Run it again later to keep it.';
           });
-      else $('#c-msg').textContent = 'Review written but not saved in this view.';
     }
   } catch (e) {
     cMsgs.splice(-2, 2);
     if (e?.name !== 'AbortError' && e?.code !== 'aborted') {
       if (!rev) $('#c-q').value = q;
-      $('#c-msg').textContent =
-        e?.code === 'not_granted'
-          ? 'The coach needs your permission to ask Claude. Tap Ask and allow it.'
-          : e?.code === 'rate_limited'
-            ? 'Too many questions just now. Try again in a minute.'
-            : COACH_ERR[e?.code] || 'No answer (' + (e?.code || 'error') + '). Try again.';
+      $('#c-msg').textContent = coachErr(e);
     }
   }
   cBusy = false;
@@ -2743,6 +3029,69 @@ async function ask(q, rev) {
   const el = $('#c-log').lastElementChild;
   if (el && view === 'coach') el.scrollIntoView({ block: 'nearest' });
 }
+
+// ---------- the Monday review that writes itself ----------
+// Last week's, once its Sunday is over: the first time the app is open and online after that. It runs beside
+// everything else, so a set or a question never waits for it.
+let autoBusy = false,
+  autoMsg = '',
+  autoT = 0,
+  reviewsIn = false;
+function autoTried() {
+  try {
+    return JSON.parse(ls('autorev') || 'null');
+  } catch (e) {
+    return null;
+  }
+}
+const autoDue = () =>
+  standalone && isOn('review') && sample && db && loaded && reviewsIn && !autoBusy && !cBusy
+    ? reviewDue({ today, reviews, sessionsIn: weekCount, tried: autoTried(), now: Date.now() })
+    : '';
+const canRun = () => document.visibilityState === 'visible' && navigator.onLine !== false;
+/** Look in a few seconds. Opening the app for a glance should not start something that costs money. */
+function autoSoon() {
+  clearTimeout(autoT);
+  autoT = setTimeout(autoReview, 5000);
+}
+async function autoReview() {
+  if (!canRun() || !autoDue()) return;
+  autoBusy = true;
+  try {
+    // The other phone may have written it, or may hold sessions this one has not seen.
+    const sync = await use('sync');
+    if (sync?.connected && (await sync.sync())?.state !== 'idle') return;
+  } catch (e) {
+    return;
+  } finally {
+    autoBusy = false;
+  }
+  const week = canRun() && autoDue();
+  if (!week) return;
+  const t = autoTried();
+  ls('autorev', JSON.stringify({ week, n: t?.week === week ? t.n + 1 : 1, at: Date.now() }));
+  autoBusy = true;
+  autoMsg = '';
+  if (view === 'coach') renderCoach();
+  const body = seesBody();
+  try {
+    const r = await sample(
+      [{ role: 'user', content: coachPrompt(coachCtx(), taskFor(week)) }],
+      forTask('review', { tools: cTools, cache: false }),
+    );
+    // One he wrote himself in the meantime stays.
+    if (r?.text && !r.truncated && shown(r.text) && !reviews[week])
+      await keepReview(week, r.text.trim(), { body, auto: true });
+  } catch (e) {
+    autoMsg = 'The review for last week did not get written. ' + coachErr(e);
+  }
+  autoBusy = false;
+  coachDot();
+  if (view === 'coach' && !cBusy) renderCoach();
+  else if (view === 'today' && !typing()) redrawForReview();
+}
+/** A review can arrive in the middle of a session. Its notes must not push Log away from under the thumb. */
+const redrawForReview = () => redrawAround('#t-list .ex.next [data-act=log]');
 $('#c-quick').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b) ask(b.textContent);
@@ -2758,14 +3107,15 @@ $('#c-q').addEventListener('keydown', (e) => {
     ask($('#c-q').value);
   }
 });
-$('#c-clear').addEventListener('click', () => {
+function clearCoach() {
   cAbort?.abort();
   cMsgs = [];
   cCtx = '';
   cBusy = false;
   $('#c-msg').textContent = '';
   renderCoach();
-});
+}
+$('#c-clear').addEventListener('click', clearCoach);
 // ---------- photo import: Claude reads a screenshot or photo, he checks it, then it saves as a session ----------
 let imp = null;
 const IMP_RULES = `Read the attached photo(s) or screenshot(s) of ONE strength training session (for example the TrainHeroic app, another tracker, or a handwritten log). Return ONLY a JSON object, no prose, no code fence:
@@ -2843,6 +3193,7 @@ async function importPhotos(files) {
       images: imgs,
       cache: false,
       modelTier: 'default',
+      ...forTask('photos', {}),
     });
     const j = parseJson(r?.text),
       ex = (j.exercises || [])
@@ -3038,6 +3389,7 @@ function loadSample() {
       $('#t-impwrap').hidden = !sample;
       $('#c-msg').textContent = '';
       if (view === 'coach') renderCoach();
+      autoSoon();
     })
     .catch(() => {
       sample = null;
@@ -3143,6 +3495,7 @@ function route() {
     if (a.getAttribute('href') === '#' + view) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  coachDot();
   render();
 }
 /** A box on the Today tab is being typed in, so a redraw has to wait. */
@@ -3166,6 +3519,11 @@ function render() {
   }
 }
 addEventListener('hashchange', route);
+{
+  const nav = $('nav.tabs');
+  nav.addEventListener('click', (e) => e.target.closest('a')?.classList.add('mv'));
+  nav.addEventListener('animationend', (e) => e.target.closest('a')?.classList.remove('mv'));
+}
 const ro = new ResizeObserver(() => {
   if (view === 'progress') renderProgress();
 });
@@ -3245,6 +3603,7 @@ loadHistory()
     // Reopened after midnight in the middle of a session: go back to the day it belongs to.
     rollDay();
     if (!saving && !busy()) render();
+    autoSoon();
   }, fail);
   flush();
   db.doc('config/vo2').onSnapshot((s) => {
@@ -3265,7 +3624,11 @@ loadHistory()
     const o = {};
     for (const d of s.docs) o[d.id] = d.data();
     reviews = o;
+    reviewsIn = true;
+    coachDot();
     if (view === 'coach' && !cBusy) renderCoach();
+    else if (view === 'today' && !busy()) redrawForReview();
+    autoSoon();
   }, fail);
   db.collection('setups').onSnapshot((s) => {
     const o = {};

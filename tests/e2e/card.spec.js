@@ -1,4 +1,4 @@
-import { test, expect, logSet, setsOf, session } from './fixtures.js';
+import { test, expect, logSet, openLift, setsOf, session } from './fixtures.js';
 
 // The logging card and the rest timer, at the three phone sizes the design was measured on.
 const PHONES = [
@@ -76,6 +76,7 @@ for (const [w, h] of PHONES)
 
 test('the card still offers set count, setup note, swap and remove, behind ⋯', async ({ page }) => {
   await ready(page, 375, 647);
+  await openLift(page, 4);
   const c = card(page, 4);
   await expect(c.locator('[data-act=sinc]')).toBeHidden();
   await c.locator('[data-act=more]').click();
@@ -89,12 +90,14 @@ test('the card still offers set count, setup note, swap and remove, behind ⋯',
   await c.locator('[data-act=more]').click();
   await expect(c.locator('.setl')).toHaveText('Pin 4, rope');
   await page.reload();
+  await openLift(page, 4);
   await expect(card(page, 4).locator('.setl')).toHaveText('Pin 4, rope');
   await expect(c.locator('[data-f=swap]')).toBeHidden();
 });
 
 test('the weight box says what the number means where that is not obvious', async ({ page }) => {
   await ready(page, 375, 647);
+  await openLift(page, 2);
   await expect(card(page, 2)).toContainText('kg added');
   await expect(card(page, 0).locator('[data-f=kg]')).toHaveAttribute('aria-label', 'kg');
 });
@@ -102,8 +105,12 @@ test('the weight box says what the number means where that is not obvious', asyn
 test('every control on the card is a full-size target', async ({ page }) => {
   await ready(page, 320, 568);
   await logSet(page, 20, 10, 4);
+  await openLift(page, 2);
+  await expect(card(page, 2).locator('[data-act=close]')).toBeVisible();
   await card(page, 4).locator('[data-act=more]').click();
-  const small = await card(page, 4).evaluate((el) =>
+  await expect(card(page, 4).locator('[data-act=swapto]').first()).toBeVisible();
+  // The whole list, so the lines of the lifts still to come are in it.
+  const small = await page.locator('#t-list').evaluate((el) =>
     [...el.querySelectorAll('button, input, select')]
       .filter((x) => x.offsetParent)
       .map((x) => ({ x: x.dataset.act || x.dataset.f, ...x.getBoundingClientRect().toJSON() }))
@@ -119,6 +126,7 @@ test.describe('rest timer', () => {
   test('sits in the bar at the top and never over a Log button', async ({ page }) => {
     await ready(page, 375, 647);
     const before = await box(card(page, 0));
+    await openLift(page, 4);
     await log(page, 4).click();
     await expect(timer(page)).toBeVisible();
     await expect(timer(page)).toContainText('Rest 2:00');
@@ -134,6 +142,7 @@ test.describe('rest timer', () => {
 
   test('one tap does not end it, a second one does', async ({ page }) => {
     await ready(page, 375, 647);
+    await openLift(page, 4);
     await log(page, 4).click();
     await timer(page).click();
     await expect(timer(page)).toBeVisible();
@@ -144,6 +153,7 @@ test.describe('rest timer', () => {
 
   test('is still running after the app is closed and opened again', async ({ page }) => {
     await ready(page, 375, 647);
+    await openLift(page, 4);
     await log(page, 4).click();
     await page.clock.setFixedTime(new Date('2026-12-11T10:00:30Z'));
     await page.reload();
@@ -160,9 +170,14 @@ test.describe('rest timer', () => {
 
   test('stays in sight on the other tabs', async ({ page }) => {
     await ready(page, 375, 647);
+    await openLift(page, 4);
     await log(page, 4).click();
     await page.locator('nav.tabs a[href="#week"]').click();
     await expect(timer(page)).toBeInViewport();
+    // Scrolled to the end, it covers nothing.
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    const last = await box(page.locator('#b-fold'));
+    expect(last.bottom).toBeLessThanOrEqual((await box(timer(page))).top);
     await page.locator('nav.tabs a[href="#today"]').click();
     await expect(page.locator('#t-prog #timer')).toBeVisible();
   });
@@ -170,6 +185,7 @@ test.describe('rest timer', () => {
 
 test('after Log, a keyboard or screen reader is still on a Log button', async ({ page }) => {
   await ready(page, 375, 647);
+  await openLift(page, 4);
   await log(page, 4).click();
   await expect(log(page, 4)).toBeFocused();
   await log(page, 4).click();
@@ -188,6 +204,7 @@ const picked = (box) => box.evaluate((el) => el.value.slice(el.selectionStart, e
 
 test('tapping a number box selects it, so typing replaces the number', async ({ page }) => {
   await ready(page, 375, 647);
+  await openLift(page, 4);
   const kg = card(page, 4).locator('[data-f=kg]');
   await kg.click();
   await expect.poll(() => picked(kg)).toBe('20');
@@ -204,6 +221,7 @@ test('tapping a number box selects it, so typing replaces the number', async ({ 
 for (const moment of ['mouseup', 'click'])
   test(`the number stays selected when the browser moves the cursor on ${moment}`, async ({ page }) => {
     await ready(page, 375, 647);
+    await openLift(page, 4);
     await page.evaluate((moment) => {
       window.addEventListener(moment, (e) => {
         if (!e.defaultPrevented && e.target.matches('input')) e.target.setSelectionRange(1, 1);

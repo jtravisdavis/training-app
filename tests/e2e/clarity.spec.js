@@ -1,15 +1,9 @@
-import { test, expect, TODAY, connect, fold, session } from './fixtures.js';
+import { test, expect, TODAY, byMonth, connect, fold, openWith as open, put, session } from './fixtures.js';
 import { DEF_TPL, LIB } from '../../src/domain/library.js';
 import { add } from '../../src/domain/util.js';
 
 // Whether a screen says one thing, says it where it can be seen, and says it readably. Made-up data only.
 const TABS = ['today', 'week', 'body', 'progress', 'coach', 'plan'];
-const put = (gh, file, o) => gh.files.set(file, JSON.stringify(o));
-const byMonth = (gh, dir, o) => {
-  const m = {};
-  for (const [id, v] of Object.entries(o)) (m[id.slice(0, 7)] ??= {})[id] = v;
-  for (const [k, v] of Object.entries(m)) put(gh, `${dir}/${k}.json`, v);
-};
 /** A session that follows the default plan exactly. */
 const planned = (date, i) =>
   session(date + 'T10', [], {
@@ -23,11 +17,6 @@ const planned = (date, i) =>
         sets: Array.from({ length: x.sets }, () => ({ kg: 40, reps: 8 })),
       })),
   });
-async function open(page, tab) {
-  await connect(page);
-  await expect(page.locator('#sa-state')).toHaveText('Backed up');
-  await page.goto('/#' + tab);
-}
 const reds = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('#w-vol > div')]
@@ -147,7 +136,8 @@ test('Progress gives a lift one verdict, the same on the card and in the list', 
   await expect(card).not.toContainText('%');
   await expect(page.locator('#p-lifts [data-ex="Smith incline press"] .tag')).toHaveText('Holding');
   // The 4-week figures only serve the lean-loss check, on one line of their own.
-  await expect(page.locator('#p-lean')).toContainText('Smith incline press +12%');
+  // It names no figure beside its own limit, which read as a second verdict.
+  await expect(page.locator('#p-lean')).toContainText('not enough sessions yet');
 });
 
 test.describe('Body', () => {
@@ -281,6 +271,14 @@ for (const scheme of ['light', 'dark'])
     byMonth(gh, 'inbody', { '2026-11-09': { _m: 1, am: true, time: '07:10', w: 89.4, pbf: 24.1, smm: 38 } });
     put(gh, 'dexa.json', { '2026-11-05': { _m: 1, w: 92, fat: 23, ffm: 69 } });
     put(gh, 'config.json', { body: { _m: 1, kcal: 2500, protein: 170, steps: 9000, checkpointKg: 86 } });
+    put(gh, 'reviews.json', {
+      '2026-11-30': {
+        _m: 1,
+        week: '2026-11-30',
+        text: 'Made up.',
+        notes: [{ ex: 'T-bar row', text: 'Pause at the pad.' }],
+      },
+    });
     // One lift up, one down and one flat, so every kind of tag is on screen.
     const at = (d, a, b, c) =>
       session(d + 'T10', [], {
@@ -295,12 +293,19 @@ for (const scheme of ['light', 'dark'])
       ...at('2026-11-27', 55, 0, 20),
       ...at('2026-12-04', 60, 0, 20),
     });
+    await page.addInitScript(() => localStorage.setItem('tl-ai', 'sk-ant-api03-test-key-0123456789abcdef'));
+    await page.addInitScript(() => localStorage.setItem('tl-switches', '{"review":false}'));
     await connect(page);
     await expect(page.locator('#sa-state')).toHaveText('Backed up');
     for (const tab of TABS) {
       await page.goto('/#' + tab);
       await expect(page.locator('#v-' + tab)).toBeVisible();
       if (tab === 'today') {
+        await expect(page.locator('#t-brief b')).toBeVisible();
+        await expect(page.locator('.ex[data-i="0"] .stip.blue')).toBeVisible();
+        await page.locator('.ex[data-i="0"] [data-act=more]').click();
+        expect(await page.evaluate(lowContrast), `the options, ${scheme}`).toEqual([]);
+        await page.locator('.ex[data-i="0"] [data-act=more]').click();
         await page.locator('.ex[data-i="0"] [data-act=log]').click();
         await page.locator('.ex[data-i="0"] [data-act=log]').click();
       }
