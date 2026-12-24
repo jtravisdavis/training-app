@@ -9,6 +9,7 @@ import {
   fold,
   background,
   session,
+  settled,
 } from './fixtures.js';
 
 // Six ways the log used to lose an entry or put it in the wrong place. Each test is one of them.
@@ -52,6 +53,7 @@ test.describe('left open overnight', () => {
   test('a set tapped before the app noticed the new day is not saved to yesterday', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#t-title')).toHaveText('Pull');
+    await settled(page);
     await at(page, '2026-12-12T07:00:00Z');
     await logSet(page, 60, 8);
     await expect(page.locator('#t-title')).toHaveText('Legs light');

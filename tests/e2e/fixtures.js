@@ -77,8 +77,36 @@ export async function connect(page, token = 'github_pat_good') {
 /** Connect to the stand-in data repository, wait until everything in it has arrived, and open a tab. */
 export async function openWith(page, tab) {
   await connect(page);
-  await expect(page.locator('#sa-state')).toHaveText('Backed up');
+  // Half a year of entries takes the iPhone engine on CI longer than the usual five seconds.
+  await expect(page.locator('#sa-state')).toHaveText('Backed up', { timeout: 20_000 });
   await page.goto('/#' + tab);
+}
+
+/**
+ * Wait until the app has finished opening: its data is read and it has stopped redrawing and scrolling. For
+ * tests that measure, or that change the clock, right after the page loads.
+ */
+export async function settled(page) {
+  await expect(page.locator('#sa-state')).toHaveText(/\S/);
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        let t;
+        const quiet = () => {
+          clearTimeout(t);
+          t = setTimeout(end, 250);
+        };
+        const mo = new MutationObserver(quiet);
+        const end = () => {
+          mo.disconnect();
+          removeEventListener('scroll', quiet, true);
+          done();
+        };
+        mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+        addEventListener('scroll', quiet, true);
+        quiet();
+      }),
+  );
 }
 
 /** Switch the coach on with a made-up key. */

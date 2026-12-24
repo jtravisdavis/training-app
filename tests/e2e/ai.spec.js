@@ -1,4 +1,15 @@
-import { test, expect, TODAY, background, byMonth, openWith, put, saveKey, session } from './fixtures.js';
+import {
+  test,
+  expect,
+  TODAY,
+  background,
+  byMonth,
+  openWith,
+  put,
+  saveKey,
+  session,
+  settled,
+} from './fixtures.js';
 import { fakeAnthropic, said, textReply } from '../helpers/fake-anthropic.js';
 import { add } from '../../src/domain/util.js';
 
@@ -157,6 +168,8 @@ test.describe('the Monday review', () => {
     await page.locator('#v-today .ex.next').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
     const next = page.locator('#v-today .ex.next [data-act=log]'),
       top = () => next.evaluate((el) => el.getBoundingClientRect().top);
+    // Logging glides to the next lift, so wait for that to end before measuring.
+    await settled(page);
     const was = await top();
     await expect(c).toContainText('Coach: Pause at the pad.', { timeout: 15_000 });
     expect(Math.abs((await top()) - was)).toBeLessThanOrEqual(1);
