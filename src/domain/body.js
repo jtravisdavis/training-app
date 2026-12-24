@@ -283,3 +283,24 @@ export function createBody({
     trend,
   };
 }
+
+// How wide a target is: below and above it, as a share for energy and steps and in grams for protein, and
+// what the ends are rounded to. No day needs to hit a number exactly.
+const WIDTH = {
+  kcal: { lo: 0.05, hi: 0.05, step: 50 },
+  steps: { lo: 0.1, hi: 0.1, step: 500 },
+  protein: { less: 10, more: 15, step: 5 },
+};
+/** A saved target as the range to land in, or null without a target. The saved target does not change. */
+export function rangeOf(kind, target) {
+  const w = WIDTH[kind];
+  if (!w || !isNum(target) || target <= 0) return null;
+  const round = (v) => Math.round(v / w.step) * w.step;
+  return {
+    lo: round(target - (w.less ?? target * w.lo)),
+    hi: round(target + (w.more ?? target * w.hi)),
+  };
+}
+/** 'under', 'in' or 'over' the range; '' without a value or a range. */
+export const inRange = (v, range) =>
+  !isNum(v) || !range ? '' : v < range.lo ? 'under' : v > range.hi ? 'over' : 'in';

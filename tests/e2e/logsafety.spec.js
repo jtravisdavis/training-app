@@ -1,4 +1,15 @@
-import { test, expect, TODAY, logSet, setsOf, connect, fold, background, session } from './fixtures.js';
+import {
+  test,
+  expect,
+  TODAY,
+  logSet,
+  openLift,
+  setsOf,
+  connect,
+  fold,
+  background,
+  session,
+} from './fixtures.js';
 
 // Six ways the log used to lose an entry or put it in the wrong place. Each test is one of them.
 
@@ -95,6 +106,7 @@ test.describe('left open overnight', () => {
 
 test.describe('swapping an exercise', () => {
   const swap = async (page, to, i) => {
+    await openLift(page, i);
     await card(page, i).locator('[data-act=more]').click();
     await card(page, i).locator('[data-f=swap]').selectOption(to);
   };

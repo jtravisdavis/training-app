@@ -1,15 +1,10 @@
-import { test, expect, TODAY, connect, fold, session } from './fixtures.js';
+import { test, expect, TODAY, fold, openWith as open, put, saveKey, session } from './fixtures.js';
+import { fakeAnthropic, textReply } from '../helpers/fake-anthropic.js';
 import { add } from '../../src/domain/util.js';
 
 // How the Week, Body, Progress, Coach and Plan screens are laid out. Made-up data only.
-const put = (gh, file, o) => gh.files.set(file, JSON.stringify(o));
 const lift = (d, kg, ex = 'T-bar row') =>
   session(d + 'T10', [], { items: [{ ex, sets: [{ kg, reps: 8 }] }] });
-async function open(page, tab) {
-  await connect(page);
-  await expect(page.locator('#sa-state')).toHaveText('Backed up');
-  await page.goto('/#' + tab);
-}
 const top = (page, s) =>
   page
     .locator(s)
@@ -132,41 +127,8 @@ test('a common question moves up when it is asked, and comes back when answers a
   page,
   context,
 }) => {
-  const ev = (o) => `event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`;
-  await context.route('https://api.anthropic.com/**', (r) =>
-    r.fulfill({
-      status: 200,
-      contentType: 'text/event-stream',
-      headers: { 'access-control-allow-origin': '*' },
-      body:
-        ev({
-          type: 'message_start',
-          message: {
-            id: 'm',
-            type: 'message',
-            role: 'assistant',
-            model: 'claude-opus-5-5',
-            content: [],
-            stop_reason: null,
-            stop_sequence: null,
-            usage: { input_tokens: 1, output_tokens: 1 },
-          },
-        }) +
-        ev({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }) +
-        ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hold the load.' } }) +
-        ev({ type: 'content_block_stop', index: 0 }) +
-        ev({
-          type: 'message_delta',
-          delta: { stop_reason: 'end_turn', stop_sequence: null },
-          usage: { output_tokens: 1 },
-        }) +
-        ev({ type: 'message_stop' }),
-    }),
-  );
-  await page.goto('/#plan');
-  await fold(page, '#sa-ai');
-  await page.locator('#sa-key').fill('sk-ant-api03-test-key-0123456789abcdef');
-  await page.locator('#sa-keysave').click();
+  await fakeAnthropic(context, [textReply('Hold the load.')]);
+  await saveKey(page);
   await page.goto('/#coach');
   const list = page.locator('#c-quick button');
   await expect(list).toHaveCount(4);

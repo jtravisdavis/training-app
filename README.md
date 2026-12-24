@@ -17,7 +17,18 @@ rest timer, and an optional coach.
 - **Offline.** A service worker stores the whole app, so it opens in the gym with no signal. A new version
   downloads in the background and the app offers "Update ready".
 - **Coach, weekly reviews and photo import are optional.** They call the Anthropic API directly from the
-  browser with a key the owner adds on the Plan tab. Without a key those three are hidden.
+  browser with a key the owner adds on the Plan tab. Without a key those three are hidden. Which model does
+  which job is one table in `src/platform/coach.js`; when a newer model is not available to the account, or
+  is overloaded, the same question goes to the older one. The two newer models need Anthropic's 30-day data
+  retention. The running cost of the month is counted on the device and shown in Settings.
+- **AI suggests, it never writes to the log.** Claude's notes are shown beside a lift; plan, sets and targets
+  change only by hand. The brief before a session, the lines after it, swaps for a taken machine and the
+  search for patterns are worked out on the device, without AI and without a connection.
+- **Body data stays off by default.** The coach gets weight, food, sleep, steps and scans only after the owner
+  turns on the switch in Settings. Reviews written with them stay out of later questions once it is off again.
+- **Patterns are tested before they are shown.** Five fixed questions, a shuffle test inside each two weeks, and
+  a limit strict enough that random data is called clear in at most 4% of test periods
+  (`src/domain/patterns.js`). Claude is asked to explain a result, never to find one.
 - **The same code also runs inside Claude** as an artifact. There `window.claude.use()` supplies the
   database and other services, and `src/platform/index.js` hands those through unchanged.
 
@@ -25,8 +36,10 @@ rest timer, and an optional coach.
 index.html            page markup
 src/app.js            the screens: Today, Week, Progress, Coach, Plan
 src/body.js           the Body screen: weight, trend, body-fat estimate, weeks, scans (standalone only)
+src/switches.js       the quick switches in Settings, kept on the device
 src/standalone.js     backup card, coach key, install and update prompts (standalone only)
-src/domain/           pure logic: dates, exercise library, set parsing, spoken sets, body maths
+src/domain/           pure logic: dates, exercise library, set parsing, spoken sets, body maths, what to
+                      lift today and instead, patterns, and what the coach is told
 src/platform/         what the app needs from its surroundings
   index.js              picks Claude's services or the browser ones
   store.js              IndexedDB document store with the same small API as the hosted database
@@ -44,7 +57,8 @@ tests/e2e             Playwright, against the production build with GitHub and A
 sessions/2026-12.json   every session of that month, keyed by session id
 config.json             plan, phase, settings, VO2 readings; `body` targets and the `checkin` adjustment
 setups.json             machine setup notes per gym and exercise
-reviews.json            saved weekly coach reviews
+reviews.json            weekly coach reviews; `ask` and `notes` are what the app shows on Today, `auto` marks one
+                        that wrote itself, `body` one written with Body data
 days/2026-12.json       the body log typed on the phone: weight, steps, sleep, waist, notes, keyed by date
 intake/2026-12.json     daily food totals, written by the food-log sync, read-only in the app
 inbody/2026-12.json     body scans added from outside the app, read-only in the app

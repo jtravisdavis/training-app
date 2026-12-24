@@ -40,6 +40,9 @@ test('hosted inside Claude: uses the host database and hides the standalone scre
   await page.goto('/#plan');
   for (const id of ['#sa-sync', '#sa-ai', '#sa-app']) await expect(page.locator(id)).toBeHidden();
   for (const id of ['#s-phf', '#s-rsf']) await expect(page.locator(id)).toBeVisible();
+  // The switches that need the owner's own key or the Body tab are not offered, nor is a cost shown.
+  await expect(page.locator('#s-sw [role=switch]')).toHaveCount(2);
+  await expect(page.locator('#s-cost')).toBeHidden();
   await page.goto('/#week');
   await fold(page, '#b-fold');
   await expect(page.locator('#b-json')).toBeVisible();

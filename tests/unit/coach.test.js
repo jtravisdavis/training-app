@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { createSample, checkInput, toCode, toApiMessages } from '../../src/platform/coach.js';
+import {
+  createSample,
+  checkInput,
+  toCode,
+  toApiMessages,
+  aiUse,
+  costOf,
+  TASKS,
+  SAFE,
+} from '../../src/platform/coach.js';
 import { syncLine } from '../../src/standalone.js';
 
 /** A stand-in for the SDK client: replies with the queued messages, one per request. */
@@ -30,7 +39,15 @@ function fakeClient(replies) {
     },
   };
 }
-const sampleWith = (client) => createSample({ getKey: () => 'sk-ant-test', makeClient: async () => client });
+/** Storage that forgets, so that no test sees another one's running cost. */
+function memory() {
+  const m = new Map();
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
+}
+const sampleWith = (client, storage = memory()) =>
+  createSample({ getKey: () => 'sk-ant-test', makeClient: async () => client, storage });
+const says = (text, more = {}) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text }], ...more });
+const apiError = (status, message = 'x') => Object.assign(new Error(message), { status, name: 'APIError' });
 
 describe('coach adapter', () => {
   it('is off without a key', () => expect(createSample({ getKey: () => '' })).toBeNull());
@@ -51,7 +68,7 @@ describe('coach adapter', () => {
     });
     expect(r).toEqual({ text: 'Add 2.5 kg.', truncated: false });
     expect(seen).toEqual(['Add 2.5 kg.']);
-    expect(client.requests[0]).toMatchObject({ model: 'claude-opus-5-5', thinking: { type: 'adaptive' } });
+    expect(client.requests[0]).toMatchObject({ model: 'claude-opus-5-6', thinking: { type: 'adaptive' } });
     expect(client.requests[0].tools).toBeUndefined();
   });
 
@@ -157,6 +174,131 @@ describe('coach adapter', () => {
     expect(checkInput(schema, { exercise: 'RDL' })).toBe('');
     expect(checkInput(schema, { exercise: 5 })).toMatch(/must be string/);
     expect(checkInput(schema, null)).toMatch(/object/);
+  });
+});
+
+describe('which model answers', () => {
+  it('uses the strongest model for the review and says how hard to think', async () => {
+    const client = fakeClient([says('r'), says('p'), says('e'), says('q')]);
+    const sample = sampleWith(client);
+    for (const task of ['review', 'photos', 'explain', 'something new']) await sample('q', { task });
+    expect(client.requests.map((r) => [r.model, r.output_config.effort])).toEqual([
+      ['claude-fable-5-2', 'high'],
+      ['claude-opus-5-6', 'medium'],
+      ['claude-opus-5-6', 'low'],
+      ['claude-opus-5-6', 'medium'],
+    ]);
+    expect(client.requests[0].max_tokens).toBe(TASKS.review.max);
+  });
+
+  it('asks the older model when the account cannot use the newer one', async () => {
+    for (const status of [400, 403, 404]) {
+      const client = fakeClient([apiError(status, 'data retention'), says('From the older one.')]);
+      const store = memory();
+      const r = await sampleWith(client, store)('q', { task: 'review' });
+      expect(r).toEqual({ text: 'From the older one.', truncated: false });
+      expect(client.requests.map((x) => x.model)).toEqual(['claude-fable-5-2', SAFE.model]);
+      expect(client.requests[1].output_config.effort).toBe('medium');
+      expect(client.requests[1].messages).toEqual(client.requests[0].messages);
+      expect(aiUse(store)).toMatchObject({ calls: 1, safe: 1 });
+    }
+  });
+
+  it('starts the question again when the newer model is overloaded halfway', async () => {
+    const client = fakeClient([
+      {
+        stop_reason: 'tool_use',
+        content: [
+          { type: 'text', text: 'Looking.' },
+          { type: 'tool_use', id: 'x', name: 't', input: {} },
+        ],
+      },
+      apiError(529),
+      says('Done.'),
+    ]);
+    const seen = [];
+    const tools = [{ name: 't', description: 'd', inputSchema: { type: 'object' }, execute: () => 1 }];
+    const r = await sampleWith(client)('q', { tools, onText: (t) => seen.push(t.text) });
+    expect(r.text).toBe('Done.');
+    expect(client.requests[2].messages).toEqual(client.requests[0].messages);
+    // What the first model had written so far is taken off the screen.
+    expect(seen).toEqual(['Looking.', '', 'Done.']);
+  });
+
+  it('does not ask twice for a wrong key, an empty balance, no connection or a stop', async () => {
+    const cases = [
+      [apiError(401), 'bad_key'],
+      [apiError(400, 'Your credit balance is too low'), 'billing'],
+      [apiError(429), 'rate_limited'],
+      [Object.assign(new Error('Connection error.'), { name: 'APIConnectionError' }), 'offline'],
+      [Object.assign(new Error('aborted'), { name: 'AbortError' }), 'aborted'],
+    ];
+    for (const [e, code] of cases) {
+      const client = fakeClient([e, says('no')]);
+      const store = memory();
+      await expect(sampleWith(client, store)('q')).rejects.toMatchObject({ code });
+      expect(client.requests).toHaveLength(1);
+      expect(aiUse(store).calls).toBe(0);
+    }
+  });
+
+  it('says what went wrong when both models fail', async () => {
+    const client = fakeClient([apiError(403), apiError(403)]);
+    await expect(sampleWith(client)('q')).rejects.toMatchObject({ code: 'billing' });
+  });
+});
+
+describe('running cost', () => {
+  const usage = {
+    input_tokens: 1000,
+    output_tokens: 2000,
+    cache_read_input_tokens: 10000,
+    cache_creation_input_tokens: 4000,
+  };
+  it('prices each kind of token, and an unknown model as the one that was asked', () => {
+    expect(costOf('claude-fable-5-2', usage)).toBeCloseTo(0.008 + 0.08 + 0.002 + 0.04, 6);
+    expect(costOf('claude-opus-5-6', usage)).toBeCloseTo(0.004 + 0.04 + 0.002 + 0.02, 6);
+    expect(costOf('something-new', usage, 'claude-fable-5-2')).toBe(costOf('claude-fable-5-2', usage));
+    expect(costOf('claude-opus-5-6', undefined)).toBe(0);
+  });
+
+  it('adds up every reply of an answer, by job, and starts again each month', async () => {
+    const store = memory();
+    const client = fakeClient([
+      {
+        stop_reason: 'tool_use',
+        model: 'claude-fable-5-2',
+        usage,
+        content: [{ type: 'tool_use', id: 'x', name: 't', input: {} }],
+      },
+      says('r', { model: 'claude-fable-5-2', usage }),
+      says('a', { model: 'claude-opus-5-6', usage }),
+    ]);
+    const sample = sampleWith(client, store);
+    const tools = [{ name: 't', description: 'd', inputSchema: { type: 'object' }, execute: () => 1 }];
+    await sample('q', { task: 'review', tools });
+    await sample('q');
+    const u = aiUse(store);
+    expect(u.calls).toBe(2);
+    expect(u.by.review).toBeCloseTo(2 * costOf('claude-fable-5-2', usage), 6);
+    expect(u.by.ask).toBeCloseTo(costOf('claude-opus-5-6', usage), 6);
+    expect(u.cost).toBeCloseTo(u.by.review + u.by.ask, 6);
+    const now = new Date();
+    expect(aiUse(store, new Date(now.getFullYear(), now.getMonth() + 1, 15))).toMatchObject({
+      calls: 0,
+      cost: 0,
+    });
+  });
+
+  it('keeps working when storage is blocked or holds something else', async () => {
+    const broken = {
+      getItem: () => '{oops',
+      setItem: () => {
+        throw new Error('full');
+      },
+    };
+    expect(aiUse(broken).calls).toBe(0);
+    expect((await sampleWith(fakeClient([says('ok')]), broken)('q')).text).toBe('ok');
   });
 });
 

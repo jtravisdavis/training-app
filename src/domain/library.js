@@ -54,6 +54,7 @@ export const LIB = {
   'Cross-body cable extension': { m: { Triceps: 1 }, r: [8, 12], u: 1, inc: 1 },
   'Overhead katana extension': { m: { Triceps: 1 }, r: [8, 12], u: 1, inc: 1 },
   'Triceps pushdown': { m: { Triceps: 1 }, r: [8, 12], u: 1, inc: 2.5 },
+  'DB triceps extension': { m: { Triceps: 1 }, r: [8, 12], inc: 1 },
   'T-bar row': {
     m: { 'Upper back': 1, Lats: 0.5, 'Rear delts': 0.5, Biceps: 0.5 },
     r: [6, 10],
@@ -78,6 +79,12 @@ export const LIB = {
   },
   'Lat pulldown': { m: { Lats: 1, Biceps: 0.5, 'Upper back': 0.25 }, r: [8, 12], inc: 2.5 },
   'Reverse fly': { m: { 'Rear delts': 1, 'Upper back': 0.25 }, r: [10, 15], u: 1, inc: 1 },
+  'DB reverse fly': {
+    m: { 'Rear delts': 1, 'Upper back': 0.25 },
+    r: [10, 15],
+    inc: 1,
+    note: 'Load per dumbbell',
+  },
   'Cable curl': { m: { Biceps: 1 }, r: [8, 12], inc: 1 },
   'Preacher curl': { m: { Biceps: 1 }, r: [8, 12], inc: 1 },
   'DB curl': { m: { Biceps: 1 }, r: [8, 12], inc: 1 },
@@ -104,6 +111,7 @@ export const LIB = {
   'Seated leg curl': { m: { Hamstrings: 1 }, r: [8, 12], inc: 2.5 },
   'Lying leg curl': { m: { Hamstrings: 1 }, r: [8, 12], inc: 2.5 },
   'Calf raise': { m: { Calves: 1 }, r: [8, 12], inc: 5 },
+  'Single-leg calf raise': { bw: 1, m: { Calves: 1 }, r: [8, 20], u: 1, inc: 2 },
   'Cable crunch': { m: { Abs: 1 }, r: [8, 15], inc: 2.5 },
   'Weighted crunch': { m: { Abs: 1 }, r: [8, 15] },
   'GHD sit-up': { bw: 1, m: { Abs: 1 }, r: [8, 15] },
@@ -141,6 +149,57 @@ export function info(ex) {
   return { m: {}, r: [8, 12] };
 }
 
+/**
+ * What a lift is done on. Two lifts on one of these are blocked together when it is taken. A lift that is not
+ * listed has a machine of its own.
+ */
+const ON = {
+  smith: ['Smith incline press', 'Smith flat press', 'Smith squat', 'Smith Machine RDL'],
+  rack: ['Incline bench press', 'Bench press', 'Back squat', 'RDL'],
+  tbar: ['T-bar row', 'Kelso shrug'],
+  cable: [
+    'Low-to-high cable fly',
+    'Cable lateral raise',
+    'Cross-body cable extension',
+    'Overhead katana extension',
+    'Triceps pushdown',
+    'Reverse fly',
+    'Cable curl',
+    'Cable crunch',
+  ],
+  dumbbells: [
+    'Incline DB press',
+    'DB lateral raise',
+    'DB shoulder press',
+    'DB triceps extension',
+    'Chest-supported DB row',
+    'DB reverse fly',
+    'DB curl',
+    'Hammer curl',
+    'DB RDL',
+    'Weighted crunch',
+  ],
+  // The floor, a bench edge, a bar or a band. The first seven need no gym at all.
+  body: [
+    'Deficit push-up',
+    'Slow pike push-up',
+    'Inverted row',
+    'Band curl',
+    'Bulgarian split squat',
+    'Single-leg RDL',
+    'Single-leg calf raise',
+    'Pull-up',
+    'Hanging leg raise',
+  ],
+};
+const HOME = new Set(ON.body.slice(0, 7));
+const ON_OF = new Map(Object.entries(ON).flatMap(([on, list]) => list.map((ex) => [ex, on])));
+/** What a lift is done on: 'smith', 'dumbbells', 'body' and so on, or 'own' for a machine of its own. */
+export const doneOn = (ex) => ON_OF.get(ex) || 'own';
+/** Whether a lift can be done with this equipment, one of KITS. */
+export const fits = (ex, kit) =>
+  kit === 'Bodyweight' ? HOME.has(ex) : kit !== 'Hotel gym' || ['dumbbells', 'body'].includes(doneOn(ex));
+
 const isCardio = (ex) => !!info(ex).c;
 /** The muscle an exercise is mainly for, or null. */
 export function mainMuscle(ex) {
@@ -153,15 +212,19 @@ export function mainMuscle(ex) {
     }
   return top;
 }
+/** How far the muscle credit of two lifts is apart: 0 is the same credit. */
+export function apart(a, b) {
+  const x = info(a).m || {},
+    y = info(b).m || {};
+  return MUS.reduce((sum, m) => sum + Math.abs((x[m] || 0) - (y[m] || 0)), 0);
+}
 /** What could stand in for an exercise: the lifts for the same main muscle, most alike first, then the rest. */
 export function alike(ex) {
   const pool = Object.keys(LIB).filter((n) => n !== ex && isCardio(n) === isCardio(ex));
   if (isCardio(ex)) return { same: pool, other: [] };
-  const mine = info(ex).m || {},
-    main = mainMuscle(ex);
-  const apart = (n) => MUS.reduce((sum, m) => sum + Math.abs((mine[m] || 0) - (LIB[n].m[m] || 0)), 0);
+  const main = mainMuscle(ex);
   const same = main ? pool.filter((n) => mainMuscle(n) === main) : [];
-  same.sort((a, b) => apart(a) - apart(b));
+  same.sort((a, b) => apart(ex, a) - apart(ex, b));
   return { same, other: pool.filter((n) => !same.includes(n)) };
 }
 /** The whole library as [muscle, exercises] pairs, conditioning last. */

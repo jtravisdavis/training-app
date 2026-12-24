@@ -12,6 +12,8 @@ const TABS = ['today', 'week', 'body', 'progress', 'coach', 'plan'];
 for (const [name, width, height] of SIZES) {
   test(`fits a ${name} (${width}×${height}) with nothing off screen`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    // With a key, so that what only the coach adds is measured too. Nothing here asks it anything.
+    await page.addInitScript(() => localStorage.setItem('tl-ai', 'sk-ant-api03-test-key-0123456789abcdef'));
     await page.goto('/');
     await logSet(page, 60, 6);
     for (const tab of TABS) {
