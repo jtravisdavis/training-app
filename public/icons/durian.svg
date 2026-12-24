@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a9bff"/>
+      <stop offset="1" stop-color="#7b35e6"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#ground)"/>
+    <g id="mark">
+      <!-- A durian with a kettlebell handle, drawn on a 100 by 100 grid. -->
+      <g transform="scale(5.12)">
+        <path fill="none" stroke="#6b3a17" stroke-width="8.5" stroke-linecap="round" d="M37 41C28 26 34 14.5 43.5 14.5H56.5C66 14.5 72 26 63 41"/>
+        <path fill="#8fb52b" stroke="#8fb52b" stroke-width="1.5" stroke-linejoin="round" d="M50 29L54.08 35.86L60.26 30.81L61.75 38.65L69.28 36.02L68 43.89L75.98 44L72.08 50.96L79.54 53.79L73.5 59L79.54 64.21L72.08 67.04L75.98 74L68 74.11L69.28 81.98L61.75 79.35L60.26 87.19L54.08 82.14L50 89L45.92 82.14L39.74 87.19L38.25 79.35L30.72 81.98L32 74.11L24.02 74L27.92 67.04L20.46 64.21L26.5 59L20.46 53.79L27.92 50.96L24.02 44L32 43.89L30.72 36.02L38.25 38.65L39.74 30.81L45.92 35.86Z"/>
+        <circle cx="50" cy="59" r="23" fill="#b9d441"/>
+        <path fill="#6f9420" d="M46.2 61.8L50 55L53.8 61.8ZM51.95 51.84L55.75 45.04L59.55 51.84ZM57.7 61.8L61.5 55L65.3 61.8ZM51.95 71.76L55.75 64.96L59.55 71.76ZM40.45 71.76L44.25 64.96L48.05 71.76ZM34.7 61.8L38.5 55L42.3 61.8ZM40.45 51.84L44.25 45.04L48.05 51.84ZM46.2 42.3L50 35.5L53.8 42.3ZM57.66 46.02L61.46 39.22L65.26 46.02ZM64.75 55.77L68.55 48.97L72.35 55.77ZM64.75 67.83L68.55 61.03L72.35 67.83ZM57.66 77.58L61.46 70.78L65.26 77.58ZM46.2 81.3L50 74.5L53.8 81.3ZM34.74 77.58L38.54 70.78L42.34 77.58ZM27.65 67.83L31.45 61.03L35.25 67.83ZM27.65 55.77L31.45 48.97L35.25 55.77ZM34.74 46.02L38.54 39.22L42.34 46.02Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

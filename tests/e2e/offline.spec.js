@@ -43,9 +43,13 @@ test('ships a valid install manifest and icons', async ({ page, request }) => {
     'Tập Gì',
   );
   expect(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable')).toBe(true);
-  for (const icon of manifest.icons) {
-    const r = await request.get(new URL(icon.src, new URL(href, page.url())).href);
-    expect(r.ok(), icon.src).toBe(true);
+  const icons = manifest.icons.map((i) => new URL(i.src, new URL(href, page.url())).href);
+  for (const rel of ['icon', 'apple-touch-icon'])
+    icons.push(await page.locator(`link[rel="${rel}"]`).evaluate((l) => l.href));
+  for (const icon of icons) {
+    const r = await request.get(icon);
+    expect(r.ok(), icon).toBe(true);
+    // The test server answers a missing file with the page itself, so the type is what proves an icon is there.
+    expect(r.headers()['content-type'], icon).toMatch(/^image\//);
   }
-  expect((await request.get('/icons/apple-touch-icon.png')).ok()).toBe(true);
 });
