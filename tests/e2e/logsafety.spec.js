@@ -1,4 +1,4 @@
-import { test, expect, TODAY, logSet, setsOf, connect, background, session } from './fixtures.js';
+import { test, expect, TODAY, logSet, setsOf, connect, fold, background, session } from './fixtures.js';
 
 // Six ways the log used to lose an entry or put it in the wrong place. Each test is one of them.
 
@@ -228,6 +228,8 @@ test.describe('typed entries', () => {
 
   test('plan settings survive a tap on another plan button, travel mode and a reload', async ({ page }) => {
     await page.goto('/#plan');
+    for (const id of ['#s-rsf', '#s-phf']) await fold(page, id);
+    await page.locator('#pl-days .pday > summary').first().click();
     await page.locator('#s-rest').fill('150');
     await page.locator('#s-name').fill('Cut 2');
     await page.locator('#pl-days [data-act=pinc]').first().click();
@@ -242,6 +244,7 @@ test.describe('typed entries', () => {
     await expect(page.locator('#s-rest')).toHaveValue('150');
     await expect(page.locator('#pl-days .pst span').first()).toHaveText('3 sets');
     await expect(page.locator('#pl-msg')).toHaveText('Unsaved changes');
+    await expect(page.locator('#s-rsv')).toContainText('150 seconds');
     await page.locator('#pl-save').click();
     await expect(page.locator('#pl-msg')).toHaveText('Saved');
     await page.reload();
@@ -282,7 +285,7 @@ test.describe('typed entries', () => {
 
   test('new targets are not reset by a redraw before they are saved', async ({ page }) => {
     await page.goto('/#body');
-    await page.locator('#bd-tg summary').click();
+    await fold(page, '#bd-tg');
     await page.locator('#bd-cf [name=kcal]').fill('2400');
     await page.locator('#bd-prev').click();
     await expect(page.locator('#bd-cf [name=kcal]')).toHaveValue('2400');

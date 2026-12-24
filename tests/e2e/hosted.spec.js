@@ -1,4 +1,4 @@
-import { test, expect, logSet, setsOf } from './fixtures.js';
+import { test, expect, fold, logSet, setsOf } from './fixtures.js';
 
 // Inside Claude the page is handed its database and other services through window.claude.use. This stands
 // in for that, to prove the same build still works there and shows none of the standalone-only screens.
@@ -39,7 +39,10 @@ test('hosted inside Claude: uses the host database and hides the standalone scre
     .toBe(1);
   await page.goto('/#plan');
   for (const id of ['#sa-sync', '#sa-ai', '#sa-app']) await expect(page.locator(id)).toBeHidden();
+  for (const id of ['#s-phf', '#s-rsf']) await expect(page.locator(id)).toBeVisible();
   await page.goto('/#week');
+  await fold(page, '#b-fold');
+  await expect(page.locator('#b-json')).toBeVisible();
   await expect(page.locator('#b-restore')).toBeHidden();
   // The Body tab keeps data the hosted app has no place for: no tab, and its address opens Today.
   await expect(page.locator('#tab-body')).toBeHidden();

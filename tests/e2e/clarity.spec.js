@@ -1,4 +1,4 @@
-import { test, expect, TODAY, connect, session } from './fixtures.js';
+import { test, expect, TODAY, connect, fold, session } from './fixtures.js';
 import { DEF_TPL, LIB } from '../../src/domain/library.js';
 import { add } from '../../src/domain/util.js';
 
@@ -65,7 +65,7 @@ test.describe('Week', () => {
     // Glutes: three planned sets, under the band of 4 to 8.
     await expect(page.locator('#w-vol > div', { hasText: 'Glutes' })).toContainText('3');
     expect(await reds(page)).toEqual([]);
-    await expect(page.locator('#w-floor')).toHaveText('6 sessions. Floor of 2 met.');
+    await expect(page.locator('#w-floor')).toHaveText(/^\s*6 sessions\s+Floor of 2 met\s*$/);
   });
 
   test('the last 8 weeks do not rely on color', async ({ page, gh }) => {
@@ -87,35 +87,44 @@ test.describe('Week', () => {
   test('one set is one set, and the arrow to next week is off on this week', async ({ page, gh }) => {
     byMonth(gh, 'sessions', session('2026-12-07T10', [{ kg: 40, reps: 8 }]));
     await open(page, 'week');
-    await expect(page.locator('#w-strip [data-d="2026-12-07"] b')).toHaveText('1 set');
+    const tile = page.locator('#w-strip [data-d="2026-12-07"]');
+    await expect(tile.locator('b')).toHaveText('1');
+    await expect(tile).toHaveAttribute('aria-label', /, 1 set\./);
+    await expect(page.locator('#w-sess details .num').first()).toHaveText('1 set');
     await expect(page.locator('#w-next')).toBeDisabled();
     await page.locator('#w-prev').click();
     await expect(page.locator('#w-next')).toBeEnabled();
   });
 
-  test('the day tiles are full-size targets on a 360 px phone, with the sets on one line', async ({
+  test('the day tiles are full-size targets on a 360 px phone, with the name and the sets on one line each', async ({
     page,
     gh,
   }) => {
     await page.setViewportSize({ width: 360, height: 716 });
     byMonth(gh, 'sessions', planned('2026-12-08', 1));
     await open(page, 'week');
-    await expect(page.locator('#w-strip [data-d="2026-12-08"] b')).toHaveText('12 sets');
+    const tile = page.locator('#w-strip [data-d="2026-12-08"]');
+    await expect(tile.locator('b')).toHaveText('12');
+    await expect(tile).toHaveAttribute('aria-label', /Tue 8 Dec: Pull, 12 sets\./);
     const t = await page.evaluate(() => {
       const tiles = [...document.querySelectorAll('#w-strip > *')],
-        b = document.querySelector('#w-strip [data-d="2026-12-08"] b'),
-        text = document.createRange();
-      text.selectNodeContents(b);
+        parts = [...document.querySelectorAll('#w-strip b, #w-strip i')].map((el) => {
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          return {
+            lines: text.getClientRects().length,
+            spare: el.closest('#w-strip > *').clientWidth - text.getBoundingClientRect().width,
+          };
+        });
       return {
         w: Math.min(...tiles.map((x) => x.getBoundingClientRect().width)),
-        lines: text.getClientRects().length,
-        text: text.getBoundingClientRect().width,
-        box: b.parentElement.clientWidth,
+        lines: Math.max(...parts.map((p) => p.lines)),
+        spare: Math.min(...parts.map((p) => p.spare)),
       };
     });
     expect(t.w).toBeGreaterThanOrEqual(44);
     expect(t.lines).toBe(1);
-    expect(t.text).toBeLessThanOrEqual(t.box);
+    expect(t.spare).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -142,15 +151,24 @@ test('Progress gives a lift one verdict, the same on the card and in the list', 
 });
 
 test.describe('Body', () => {
-  test('the weight box is on the first screen, above the numbers', async ({ page }) => {
+  test('the figures, the weight box and Save are all on the first screen of a small phone', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 375, height: 647 });
     await page.goto('/#body');
     const y = await page.evaluate(() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
-      return { box: r('#bd-f [name=w]').bottom, save: r('#bd-save').bottom, hero: r('#bd-hero').top };
+      const bar = r('nav.tabs');
+      return {
+        hero: r('#bd-hero').top,
+        box: r('#bd-f [name=w]').bottom,
+        save: r('#bd-save').bottom,
+        end: bar.top > 100 ? bar.top : innerHeight,
+      };
     });
-    expect(y.box).toBeLessThan(400);
-    expect(y.save).toBeLessThanOrEqual(y.hero);
+    expect(y.hero).toBeGreaterThan(0);
+    expect(y.box).toBeLessThan(450);
+    expect(y.save).toBeLessThanOrEqual(y.end);
   });
 
   test('it stops at today', async ({ page }) => {
@@ -159,9 +177,11 @@ test.describe('Body', () => {
     await expect(page.locator('#bd-date')).toHaveAttribute('max', TODAY);
     await page.locator('#bd-date').fill('2026-12-20');
     await page.locator('#bd-date').dispatchEvent('change');
-    await expect(page.locator('#bd-logt')).toHaveText('Log today · Fri 11 Dec');
+    await expect(page.locator('#bd-logt')).toHaveText('Log today');
+    await expect(page.locator('#bd-day')).toHaveText('Fri 11 Dec');
     await expect(page.locator('#bd-date')).toHaveValue(TODAY);
     await page.locator('#bd-prev').click();
+    await expect(page.locator('#bd-logt')).toHaveText('Log Thu 10 Dec');
     await expect(page.locator('#bd-next')).toBeEnabled();
   });
 
@@ -175,6 +195,7 @@ test.describe('Body', () => {
     for (let i = 0; i < 35; i++) days[add(TODAY, -i)] = { _m: 1, w: 90, steps: 9000, sleep: 7.5 };
     byMonth(gh, 'days', days);
     await open(page, 'body');
+    await fold(page, '#bd-wk');
     const t = page.locator('#bd-weeks');
     const fit = await t.evaluate((el) => [el.scrollWidth, el.parentElement.clientWidth]);
     expect(fit[0]).toBeLessThanOrEqual(fit[1]);
@@ -219,6 +240,7 @@ test.describe('a removal can be undone', () => {
     await page.goto('/#plan');
     const day = page.locator('#pl-days .pday').first(),
       names = () => day.locator('[data-f=ex]').evaluateAll((x) => x.map((s) => s.value));
+    await day.locator('summary').click();
     const was = await names();
     await day.locator('.it').nth(1).locator('[data-act=rm]').click();
     expect(await names()).toHaveLength(was.length - 1);
@@ -229,6 +251,7 @@ test.describe('a removal can be undone', () => {
 
   test('a VO2 max reading', async ({ page }) => {
     await page.goto('/#progress');
+    await fold(page, '#v-fold');
     await page.locator('#v-val').fill('38');
     await page.locator('#v-add').click();
     await expect(page.locator('#v-list li')).toHaveCount(1);
@@ -282,6 +305,11 @@ for (const scheme of ['light', 'dark'])
         await page.locator('.ex[data-i="0"] [data-act=log]').click();
       }
       expect(await page.evaluate(lowContrast), `${tab}, ${scheme}`).toEqual([]);
+      await page.evaluate(
+        (t) => document.querySelectorAll(`#v-${t} details`).forEach((d) => (d.open = true)),
+        tab,
+      );
+      expect(await page.evaluate(lowContrast), `${tab} unfolded, ${scheme}`).toEqual([]);
     }
   });
 

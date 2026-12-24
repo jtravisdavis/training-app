@@ -21,8 +21,40 @@
   </head>
   <body>
     <nav class="tabs" aria-label="Sections">
-      <a href="#today">Today</a><a href="#week">Week</a><a href="#body" id="tab-body" hidden>Body</a
-      ><a href="#progress">Progress</a><a href="#coach">Coach</a><a href="#plan">Plan</a>
+      <a href="#today"
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="5" width="16" height="15" rx="2" />
+          <path d="M4 10h16M8 3v4M16 3v4" /></svg
+        ><span>Today</span></a
+      >
+      <a href="#week"
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="6" width="18" height="12" rx="2" />
+          <path d="M7.5 6v12M12 6v12M16.5 6v12" /></svg
+        ><span>Week</span></a
+      >
+      <a href="#body" id="tab-body" hidden
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="5" r="2" />
+          <path d="M4 9.5h16M10 9.5V21M14 9.5V21M10 15h4" /></svg
+        ><span>Body</span></a
+      >
+      <a href="#progress"
+        ><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9" /></svg
+        ><span>Progress</span></a
+      >
+      <a href="#coach"
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="5" y="5" width="14" height="16" rx="2" />
+          <path d="M9 5V3h6v2M9 10h6M9 13.5h6M9 17h4" /></svg
+        ><span>Coach</span></a
+      >
+      <a href="#plan"
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <path d="M8 8.5h.01M11.5 8.5H16M8 12h.01M11.5 12H16M8 15.5h.01M11.5 15.5H16" /></svg
+        ><span>Plan</span></a
+      >
     </nav>
     <main class="wrap">
       <div class="banner" id="banner"></div>
@@ -87,430 +119,491 @@
       </section>
 
       <section class="view" id="v-week">
-        <header>
-          <h1 id="w-title">This week</h1>
-          <span class="small"
-            ><button id="w-prev" aria-label="Previous week">‹</button>
-            <button id="w-next" aria-label="Next week">›</button></span
-          >
+        <header class="ph">
+          <div>
+            <h1 id="w-title">This week</h1>
+            <p id="w-phase"></p>
+          </div>
+          <div class="pn">
+            <button type="button" id="w-prev" aria-label="Previous week">‹</button
+            ><button type="button" id="w-next" aria-label="Next week">›</button>
+          </div>
         </header>
-        <p class="small" id="w-phase" style="margin: -6px 0 12px"></p>
         <div class="cols">
-          <div class="stack">
-            <div class="card">
-              <div class="row">
-                <h2 style="margin: 0">Floor</h2>
+          <div class="pc">
+            <div class="card" style="order: 1">
+              <div class="wfl" id="w-floor"></div>
+              <div class="w8">
+                <span class="small">8 weeks</span>
                 <div class="dots" id="w-dots" role="img" aria-label="Last 8 weeks"></div>
               </div>
-              <div id="w-floor" style="margin-top: 6px"></div>
               <div class="strip" id="w-strip"></div>
-              <div class="trvbox" id="w-trv"></div>
             </div>
-            <div class="card">
+            <div style="order: 3">
               <h2>Sessions</h2>
-              <ul class="hist" id="w-sess"></ul>
-              <button id="w-copy" style="margin-top: 10px; width: 100%">Copy week summary for Claude</button>
+              <div class="rows" id="w-sess"></div>
             </div>
-            <div class="card">
-              <div class="row">
-                <h2 style="margin: 0">Backup</h2>
-                <span class="small" id="b-last"></span>
-              </div>
-              <p class="small" style="margin: 6px 0 10px">
-                Every set, including the TrainHeroic history, as a spreadsheet file, plus the full data as
-                JSON. Keep one a month.
-              </p>
-              <div class="row">
-                <button id="b-csv" style="flex: 1">Download CSV</button
-                ><button id="b-json" style="flex: 1">Download JSON</button>
-              </div>
-              <div id="b-restore" hidden>
-                <button type="button" class="link" id="b-rest">Restore from a JSON backup</button>
-                <input type="file" id="b-restf" accept="application/json,.json" hidden />
-                <div class="stack" id="b-restc" hidden>
-                  <span class="small" id="b-restx"></span>
+            <div class="rows" id="w-more" style="order: 4">
+              <div id="w-trv"></div>
+              <button type="button" class="qrow" id="w-copy">
+                <span id="w-copyt">Copy week summary</span
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="8" y="8" width="12" height="13" rx="2" />
+                  <path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" />
+                </svg>
+              </button>
+              <details class="fold" id="b-fold">
+                <summary><span class="fl">Backup</span><span class="small" id="b-last"></span></summary>
+                <div>
+                  <p class="small" style="margin: 0 0 10px">
+                    Every set, including the TrainHeroic history, as a spreadsheet file, plus the full data as
+                    JSON. Keep one a month.
+                  </p>
                   <div class="row">
-                    <button type="button" class="primary" id="b-restgo" style="flex: 1">Restore</button
-                    ><button type="button" id="b-restno">Cancel</button>
+                    <button type="button" id="b-csv" style="flex: 1">Download CSV</button
+                    ><button type="button" id="b-json" style="flex: 1">Download JSON</button>
                   </div>
+                  <div id="b-restore" hidden>
+                    <button type="button" class="link" id="b-rest">Restore from a JSON backup</button>
+                    <input type="file" id="b-restf" accept="application/json,.json" hidden />
+                    <div class="stack" id="b-restc" hidden>
+                      <span class="small" id="b-restx"></span>
+                      <div class="row">
+                        <button type="button" class="primary" id="b-restgo" style="flex: 1">Restore</button
+                        ><button type="button" id="b-restno">Cancel</button>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="small" id="b-msg" role="status"></span>
                 </div>
-              </div>
-              <span class="small" id="b-msg"></span>
+              </details>
             </div>
           </div>
-          <div class="card">
+          <div class="card" style="order: 2">
             <div class="row">
               <h2 style="margin: 0">Sets per muscle</h2>
               <span class="small" id="w-band"></span>
             </div>
+            <div class="vkey" id="w-key"></div>
             <div class="vol" id="w-vol"></div>
-            <div id="w-q" class="small" style="margin-top: 10px"></div>
-            <p class="small" style="margin: 10px 0 0">
-              Direct 1.0, strong secondary 0.5, weak secondary 0.25. The shaded band is the phase range and
-              the upright line is the plan for the whole week. Red is under both the band and the plan up to
-              yesterday.
-            </p>
+            <p class="small" id="w-q" style="margin: 12px 0 0"></p>
+            <details class="note">
+              <summary>How sets are counted</summary>
+              <p class="small">
+                Direct 1.0, strong secondary 0.5, weak secondary 0.25. A red bar is under both the target and
+                the plan up to yesterday.
+              </p>
+            </details>
           </div>
         </div>
       </section>
 
       <section class="view" id="v-body">
-        <header>
-          <h1>Body</h1>
-          <span class="small" id="bd-phase"></span>
+        <header class="ph">
+          <div class="hd">
+            <h1>Body</h1>
+            <span class="chip" id="bd-phase"></span>
+            <label class="hdate"
+              ><span id="bd-day" aria-hidden="true"></span
+              ><input type="date" id="bd-date" aria-label="Day to view or edit"
+            /></label>
+          </div>
+          <div class="pn">
+            <button type="button" id="bd-prev" aria-label="Previous day">‹</button
+            ><button type="button" id="bd-next" aria-label="Next day">›</button>
+          </div>
         </header>
-        <div class="dnav">
-          <button type="button" id="bd-prev" aria-label="Previous day">‹</button
-          ><input type="date" id="bd-date" aria-label="Day to view or edit" /><button
-            type="button"
-            id="bd-next"
-            aria-label="Next day"
-          >
-            ›
-          </button>
-        </div>
+        <div class="bfig" id="bd-hero" role="group" aria-label="Summary"></div>
         <div class="card blog">
-          <h2 id="bd-logt">Log today</h2>
+          <div class="row">
+            <h2 id="bd-logt" style="margin: 0">Log today</h2>
+            <span class="small" id="bd-msg" role="status"></span>
+          </div>
           <form id="bd-f" autocomplete="off">
             <div class="bfields">
-              <label>Weight kg<input name="w" inputmode="decimal" /></label>
+              <label>Weight (kg)<input name="w" inputmode="decimal" /></label>
               <label>Steps<input name="steps" inputmode="numeric" /></label>
-              <label>Sleep h<input name="sleep" inputmode="decimal" /></label>
-              <label>Waist cm<input name="waist" inputmode="decimal" placeholder="weekly" /></label>
+              <label>Sleep (h)<input name="sleep" inputmode="decimal" /></label>
+              <label>Waist (cm, weekly)<input name="waist" inputmode="decimal" /></label>
             </div>
             <p class="small" id="bd-scan" style="margin: 8px 0 0" hidden></p>
-            <details style="margin-top: 6px">
-              <summary>Cardio, travel, notes</summary>
-              <div class="bfields">
-                <label>Cardio min<input name="cardio" inputmode="numeric" /></label>
+            <details class="fold in">
+              <summary><span class="fl">Cardio, travel day, notes</span></summary>
+              <div>
+                <div class="bfields">
+                  <label>Cardio (min)<input name="cardio" inputmode="numeric" /></label>
+                </div>
+                <label class="bcheck"><input type="checkbox" name="travel" /> Travel day (maintenance)</label>
+                <label class="bnote"
+                  >Notes: salt, carbs, sauna, alcohol, sick<textarea name="note" rows="2"></textarea>
+                </label>
               </div>
-              <label class="bcheck"><input type="checkbox" name="travel" /> Travel day (maintenance)</label>
-              <label style="margin-top: 10px"
-                >Notes: salt, carbs, sauna, alcohol, sick<textarea name="note" rows="2"></textarea>
-              </label>
             </details>
-            <div class="bsave">
-              <button class="primary" type="submit" id="bd-save">Save day</button
-              ><span class="small" id="bd-msg" role="status"></span>
-            </div>
+            <button class="primary bsave" type="submit" id="bd-save">Save</button>
           </form>
         </div>
-        <div class="bhero" id="bd-hero" aria-label="Summary"></div>
         <div class="card bck" id="bd-ck" hidden></div>
-        <div class="bflags" id="bd-flags"></div>
+        <div class="notes" id="bd-flags"></div>
         <div class="cols">
           <div class="pc">
             <div class="card">
-              <h2>Weight, last 8 weeks</h2>
-              <div class="fig" id="bd-fig" style="height: 220px">
-                <svg id="bd-chart" role="img" aria-label="Daily weight and 7-day average"></svg>
+              <div class="row">
+                <h2 style="margin: 0">Weight, 8 weeks</h2>
+                <span class="small">Dots daily, line 7-day average</span>
               </div>
-              <p class="small" style="margin: 8px 0 0">
-                Dots are morning weights. The line is the 7-day average. The dashed red line marks the last
-                DEXA.
-              </p>
+              <div class="figbox">
+                <div class="fig" id="bd-fig" style="height: 170px">
+                  <svg id="bd-chart" role="img" aria-label="Daily weight and 7-day average"></svg>
+                </div>
+                <div class="ends" id="bd-ends"></div>
+              </div>
             </div>
-            <div class="card">
-              <h2>Food and steps</h2>
-              <div class="bfood" id="bd-food"></div>
-            </div>
+            <div class="card bfood" id="bd-food"></div>
           </div>
           <div class="pc">
-            <div class="card">
-              <h2>Weeks</h2>
-              <div class="scroll"><table id="bd-weeks"></table></div>
-              <p class="small" style="margin: 8px 0 0">
-                Monday to Sunday. Tap a week for the rest of it. Averages need 3 weigh-ins. The rate is the
-                trend of the 21 days up to that week's end: red means off target two weeks running, and travel
-                weeks do not count. Energy use needs 14 logged food days in 3 weeks.
-              </p>
-            </div>
-            <div class="card">
-              <h2>Scans</h2>
-              <h3 class="bh3">DEXA</h3>
-              <ul class="hist" id="bd-dexa"></ul>
-              <details>
-                <summary>Add a DEXA</summary>
-                <form id="bd-df" class="bfields" autocomplete="off">
-                  <label>Date<input name="date" type="date" /></label>
-                  <label>Weight kg<input name="w" inputmode="decimal" /></label>
-                  <label>Fat kg<input name="fat" inputmode="decimal" /></label>
-                  <label>Fat-free kg<input name="ffm" inputmode="decimal" /></label>
-                  <button type="submit" style="grid-column: 1/-1">Add DEXA</button>
-                  <span class="small" id="bd-dmsg" role="status" style="grid-column: 1/-1"></span>
-                </form>
+            <div class="rows">
+              <details class="fold big" id="bd-wk">
+                <summary><span class="fl">Weeks</span></summary>
+                <div>
+                  <div class="scroll"><table id="bd-weeks"></table></div>
+                  <p class="small" style="margin: 8px 0 0">
+                    Monday to Sunday. Tap a week for the rest of it. Averages need 3 weigh-ins. The rate is
+                    the trend of the 21 days up to that week's end: red means off target two weeks running,
+                    and travel weeks do not count. Energy use needs 14 logged food days in 3 weeks.
+                  </p>
+                </div>
               </details>
-              <h3 class="bh3">InBody</h3>
-              <ul class="hist" id="bd-inb"></ul>
-              <button type="button" class="link" id="bd-inbmore" hidden>Show all scans</button>
-            </div>
-            <div class="card">
-              <details id="bd-tg">
-                <summary>Targets</summary>
-                <form id="bd-cf" class="bfields" autocomplete="off">
-                  <label>kcal a day<input name="kcal" inputmode="numeric" /></label>
-                  <label>Protein g<input name="protein" inputmode="numeric" /></label>
-                  <label>Steps<input name="steps" inputmode="numeric" /></label>
-                  <label>Checkpoint kg<input name="checkpointKg" inputmode="decimal" /></label>
-                  <label>Fat-free goal kg<input name="goalFfm" inputmode="decimal" /></label>
-                  <button class="primary" type="submit" style="grid-column: 1/-1">Save targets</button>
-                  <span class="small" id="bd-cmsg" role="status" style="grid-column: 1/-1"></span>
-                </form>
-                <p class="small" id="bd-padj" style="margin: 10px 0 0"></p>
+              <details class="fold big" id="bd-sc">
+                <summary><span class="fl">Scans</span></summary>
+                <div>
+                  <h3 class="bh3">DEXA</h3>
+                  <ul class="hist" id="bd-dexa"></ul>
+                  <details class="note">
+                    <summary>Add a DEXA</summary>
+                    <form id="bd-df" class="bfields" autocomplete="off">
+                      <label>Date<input name="date" type="date" /></label>
+                      <label>Weight kg<input name="w" inputmode="decimal" /></label>
+                      <label>Fat kg<input name="fat" inputmode="decimal" /></label>
+                      <label>Fat-free kg<input name="ffm" inputmode="decimal" /></label>
+                      <button type="submit" style="grid-column: 1/-1">Add DEXA</button>
+                      <span class="small" id="bd-dmsg" role="status" style="grid-column: 1/-1"></span>
+                    </form>
+                  </details>
+                  <h3 class="bh3">InBody</h3>
+                  <ul class="hist" id="bd-inb"></ul>
+                  <button type="button" class="link" id="bd-inbmore" hidden>Show all scans</button>
+                  <p class="small" style="margin: 10px 0 0">
+                    Estimates use the Anchor and Drift method: the last DEXA plus a fat and lean split of the
+                    weight change since. The change is measured from your 7-day average in the week of the
+                    scan. The range widens as weight moves away from the scan.
+                  </p>
+                </div>
+              </details>
+              <details class="fold big" id="bd-tg">
+                <summary><span class="fl">Targets</span></summary>
+                <div>
+                  <form id="bd-cf" class="bfields" autocomplete="off">
+                    <label>kcal a day<input name="kcal" inputmode="numeric" /></label>
+                    <label>Protein g<input name="protein" inputmode="numeric" /></label>
+                    <label>Steps<input name="steps" inputmode="numeric" /></label>
+                    <label>Checkpoint kg<input name="checkpointKg" inputmode="decimal" /></label>
+                    <label>Fat-free goal kg<input name="goalFfm" inputmode="decimal" /></label>
+                    <button class="primary" type="submit" style="grid-column: 1/-1">Save targets</button>
+                    <span class="small" id="bd-cmsg" role="status" style="grid-column: 1/-1"></span>
+                  </form>
+                  <p class="small" id="bd-padj" style="margin: 10px 0 0"></p>
+                </div>
               </details>
             </div>
           </div>
         </div>
-        <p class="small" style="margin: 14px 0 0">
-          Estimates use the Anchor and Drift method: the last DEXA plus a fat and lean split of the weight
-          change since. The change is measured from your 7-day average in the week of the scan. The range
-          widens as weight moves away from the scan.
-        </p>
       </section>
 
       <section class="view" id="v-progress">
-        <header>
-          <h1>Progress</h1>
-          <span class="small" id="p-sub"></span>
+        <header class="ph">
+          <div>
+            <h1>Progress</h1>
+            <p class="warn" id="p-sub"></p>
+          </div>
+          <div class="seg" id="p-gymf" role="group" aria-label="Gyms counted in the anchor lifts"></div>
         </header>
         <div class="cols">
           <div class="pc">
             <div class="card" style="order: 1">
-              <div class="row">
-                <h2 style="margin: 0">Anchor lifts</h2>
-                <div class="chips" id="p-gymf"></div>
-              </div>
-              <div class="anch" id="p-anch" style="margin-top: 10px"></div>
+              <h2>Anchor lifts</h2>
+              <div class="anch" id="p-anch"></div>
               <p class="small" style="margin: 10px 0 0">
-                Last 6 months, each lift on its own scale. The number is the best set e1RM (Epley), averaged
-                over the last 4 weeks. The tag is the last 3 sessions, as in Plan lifts.
+                Estimated one-rep max, best sets of the last 4 weeks. The verdict is the last 3 sessions.
               </p>
-              <p class="small" id="p-lean" style="margin: 8px 0 0"></p>
+              <p class="small" id="p-lean" style="margin: 6px 0 0"></p>
             </div>
-            <div class="card" style="order: 4">
-              <h2>Exercise history</h2>
-              <select id="p-ex" aria-label="Exercise"></select>
-              <div class="fig" id="p-efig" style="height: 170px; margin-top: 10px">
-                <svg id="p-echart" role="img" aria-label="Exercise e1RM over time"></svg>
+            <div class="card phist" id="p-hist" style="order: 3">
+              <div class="row" style="flex-wrap: nowrap">
+                <select id="p-ex" aria-label="Exercise"></select
+                ><span class="small">e1RM (kg)</span>
               </div>
-              <ul class="hist" id="p-list"></ul>
+              <div class="figbox">
+                <div class="fig" id="p-efig" style="height: 150px">
+                  <svg id="p-echart" role="img" aria-label="Exercise e1RM over time"></svg>
+                </div>
+                <div class="ends" id="p-ends"></div>
+              </div>
+              <div id="p-last"></div>
+              <details class="note" id="p-alls">
+                <summary>All sessions</summary>
+                <ul class="hist" id="p-list"></ul>
+              </details>
             </div>
           </div>
           <div class="pc">
-            <div class="card" style="order: 2">
-              <h2>Plan lifts</h2>
+            <div style="order: 2">
+              <h2>All plan lifts</h2>
               <ul class="lifts" id="p-lifts"></ul>
-              <p class="small" style="margin: 10px 0 0" id="p-liftnote"></p>
+              <details class="note">
+                <summary>How the verdict works</summary>
+                <p class="small" id="p-liftnote"></p>
+              </details>
             </div>
-            <div class="card" style="order: 3">
-              <h2>Cardio and VO2 max</h2>
-              <div class="anch" id="v-now" style="grid-template-columns: repeat(2, minmax(0, 1fr))"></div>
-              <div class="fig" style="height: 180px; margin-top: 10px">
-                <svg id="v-chart" role="img" aria-label="VO2 max readings against the goal of 42"></svg>
+            <div class="card" style="order: 4">
+              <div id="v-now"></div>
+              <div class="figbox">
+                <div class="fig" style="height: 130px">
+                  <svg id="v-chart" role="img" aria-label="VO2 max readings against the goal of 42"></svg>
+                </div>
               </div>
-              <p class="small" style="margin: 8px 0 10px">
-                The goal of 42 is a lab number. The Watch has read about 6 lower than that for you, a gap no
-                lab test has confirmed yet, so use the Watch line for direction only.
-              </p>
-              <div class="vadd">
-                <input type="date" id="v-date" aria-label="Date of the reading" /><input
-                  id="v-val"
-                  inputmode="decimal"
-                  placeholder="VO2 max"
-                  aria-label="VO2 max value"
-                />
-                <div class="chips" id="v-src" aria-label="Source"></div>
-                <button type="button" class="primary" id="v-add">Add</button>
-              </div>
-              <span class="small warn" id="v-msg"></span>
-              <ul class="hist" id="v-list"></ul>
-              <div class="scroll" id="v-44" style="margin-top: 10px"></div>
-              <p class="small" id="v-z2" style="margin: 8px 0 0"></p>
-              <p class="small" style="margin: 6px 0 0">
-                1-min drop = peak HR minus HR one minute after the last round. A bigger drop at the same peak
-                points to better fitness; compare it only with your own sessions on the same machine.
-              </p>
+              <details class="fold in" id="v-fold">
+                <summary><span class="fl">Add reading</span></summary>
+                <div>
+                  <div class="vadd">
+                    <input type="date" id="v-date" aria-label="Date of the reading" /><input
+                      id="v-val"
+                      inputmode="decimal"
+                      placeholder="VO2 max"
+                      aria-label="VO2 max value"
+                    />
+                    <div class="chips" id="v-src" role="group" aria-label="Source"></div>
+                    <button type="button" class="primary" id="v-add">Add</button>
+                  </div>
+                  <span class="small warn" id="v-msg" role="status"></span>
+                  <ul class="hist" id="v-list"></ul>
+                  <p class="small" style="margin: 8px 0 0">
+                    The goal of 42 is a lab number. The Watch has read about 6 lower than that for you, a gap
+                    no lab test has confirmed yet, so use the Watch line for direction only.
+                  </p>
+                </div>
+              </details>
+              <details class="fold in">
+                <summary><span class="fl">4x4 and Zone 2</span></summary>
+                <div>
+                  <div class="scroll" id="v-44"></div>
+                  <p class="small" id="v-z2" style="margin: 8px 0 0"></p>
+                  <p class="small" style="margin: 6px 0 0">
+                    1-min drop = peak HR minus HR one minute after the last round. A bigger drop at the same
+                    peak points to better fitness; compare it only with your own sessions on the same machine.
+                  </p>
+                </div>
+              </details>
             </div>
           </div>
         </div>
       </section>
 
       <section class="view" id="v-coach">
-        <header>
-          <h1>Coach</h1>
-          <span class="small" id="c-sub"></span>
-        </header>
-        <div class="card stack">
-          <div id="c-quick" aria-label="Common questions"></div>
-          <div class="row" id="c-rev" style="flex-wrap: nowrap"></div>
-          <div class="clog" id="c-log" aria-live="polite"></div>
-          <textarea
-            id="c-q"
-            rows="2"
-            placeholder="Ask about your training"
-            aria-label="Question for the coach"
-          ></textarea>
-          <div class="row">
-            <button class="primary" id="c-ask" style="flex: 1">Ask</button
-            ><button id="c-clear" type="button">Clear</button>
+        <header class="ph">
+          <div>
+            <h1>Coach</h1>
+            <p id="c-sub"></p>
           </div>
-          <span class="small" id="c-msg"></span>
-          <p class="small" style="margin: 0">
-            Claude answers from this log: your plan, the last 8 weeks of sessions, weekly sets per muscle, the
-            anchor lifts, cardio and its own saved reviews. It does not see your weight, food or scans; the
-            Monday check-in covers those.
+        </header>
+        <div class="cwrap">
+          <div id="c-revs">
+            <h2>Weekly review</h2>
+            <div id="c-rev"></div>
+          </div>
+          <h2 id="c-askh">Ask</h2>
+          <div class="cask">
+            <textarea
+              id="c-q"
+              rows="1"
+              placeholder="Ask about your training"
+              aria-label="Question for the coach"
+            ></textarea
+            ><button type="button" id="c-ask">Ask</button>
+          </div>
+          <p class="small" id="c-msg" role="status"></p>
+          <div class="clog" id="c-log" aria-live="polite"></div>
+          <button type="button" class="link" id="c-clear">Clear answers</button>
+          <div id="c-quick" role="group" aria-label="Common questions"></div>
+          <div id="c-savedcard" hidden>
+            <h2>Saved reviews</h2>
+            <div class="rows" id="c-saved"></div>
+            <p class="small">
+              One per week. Running a week again replaces its review. The coach reads the last three before it
+              answers.
+            </p>
+          </div>
+          <p class="small">
+            The coach sees your plan, the last 8 weeks of sessions, weekly sets per muscle, the anchor lifts,
+            cardio and its own saved reviews. It does not see your weight, food or scans; the Monday check-in
+            covers those.
           </p>
-        </div>
-        <div class="card" id="c-savedcard" hidden>
-          <h2>Saved reviews</h2>
-          <p class="small" style="margin: -4px 0 6px">
-            One per week. Running a week again replaces its review. The coach reads the last three before it
-            answers.
-          </p>
-          <div id="c-saved"></div>
         </div>
       </section>
 
       <section class="view" id="v-plan">
-        <header>
-          <h1>Weekly plan</h1>
-          <span class="small" id="pl-sub"
-            >Fixed template. Edits apply from the next session. SS links an exercise to the next one as a
-            superset.</span
-          >
+        <header class="ph">
+          <div><h1>Weekly plan</h1></div>
         </header>
+        <div class="pbar" id="pl-bar">
+          <span id="pl-hint">Edits apply from the next session.</span
+          ><span class="grow"><span class="tag" id="pl-msg" role="status"></span></span
+          ><button type="button" id="pl-undo">Discard</button
+          ><button type="button" class="primary" id="pl-save">Save</button>
+        </div>
         <div class="cols">
-          <div id="pl-days"></div>
-          <div class="stack">
-            <div class="card">
-              <h2>Planned sets per week</h2>
-              <div class="vol" id="pl-vol"></div>
-            </div>
-            <div class="card">
-              <h2>Settings</h2>
-              <label class="small"
-                >Phase<select id="s-phase">
-                  <option>Cut</option>
-                  <option>Maintenance</option>
-                  <option>Bulk</option>
-                </select></label
-              >
-              <label class="small" style="display: block; margin-top: 8px"
-                >Phase name<input id="s-name"
-              /></label>
-              <div class="row" style="margin-top: 8px; flex-wrap: nowrap">
-                <label class="small" style="flex: 1">Mid DEXA<input id="s-mid" type="date" /></label
-                ><label class="small" style="flex: 1">End DEXA<input id="s-end" type="date" /></label>
-              </div>
-              <label class="small" style="display: block; margin-top: 8px"
-                >Rest timer, seconds<input id="s-rest" inputmode="numeric"
-              /></label>
-              <div style="margin-top: 8px">
-                <span class="small">When rest is over, on this device</span>
-                <div class="row" style="justify-content: flex-start">
-                  <div class="chips" id="s-sig" aria-label="Rest over signal"></div>
-                  <button type="button" id="s-sigtest">Test</button>
-                </div>
-                <span class="small" id="s-sigmsg"
-                  >Plays only while the app is open on screen, and not when the phone is on silent.</span
-                >
-              </div>
-              <div class="row" style="margin-top: 10px">
-                <button class="primary" id="pl-save" style="flex: 1">Save plan and settings</button
-                ><button id="pl-reset">Reset to default</button>
-              </div>
-              <span class="small" id="pl-msg" role="status"></span>
-            </div>
-            <div class="card" id="sa-sync" hidden>
-              <div class="row">
-                <h2 style="margin: 0">Backup and sync</h2>
-                <span class="tag grey" id="sa-state">Off</span>
-              </div>
-              <p class="small" id="sa-line" style="margin: 6px 0 10px"></p>
-              <div class="stack" id="sa-off">
-                <ol class="small steps">
-                  <li>
-                    Open
-                    <a
-                      id="sa-tokenlink"
-                      href="https://github.com/settings/personal-access-tokens/new"
-                      target="_blank"
-                      rel="noopener"
-                      >GitHub: new access token</a
-                    >. The name, expiry and permission are filled in.
-                  </li>
-                  <li>
-                    Under Repository access choose <b>Only select repositories</b>, then pick
-                    <b>training-data</b>.
-                  </li>
-                  <li>Tap Generate token, copy it, and paste it here.</li>
-                </ol>
-                <label class="small"
-                  >Access token<input
-                    id="sa-token"
-                    type="password"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    placeholder="github_pat_…"
-                /></label>
-                <label class="small"
-                  >Data repository<input
-                    id="sa-repo"
-                    value="training-data"
-                    autocapitalize="off"
-                    spellcheck="false"
-                /></label>
-                <button type="button" class="primary" id="sa-connect" style="width: 100%">Connect</button>
-                <span class="small"
-                  >The token is kept on this device only and can reach nothing except that one
-                  repository.</span
-                >
-              </div>
-              <div class="row" id="sa-on" hidden>
-                <button type="button" class="primary" id="sa-now" style="flex: 1">Sync now</button
-                ><button type="button" id="sa-disc">Disconnect</button>
-              </div>
-              <span class="small" id="sa-msg" role="status"></span>
-            </div>
-            <div class="card" id="sa-ai" hidden>
-              <div class="row">
-                <h2 style="margin: 0">Coach and photo import</h2>
-                <span class="tag grey" id="sa-keystate">Off</span>
-              </div>
-              <p class="small" style="margin: 6px 0 10px">
-                Optional. The Coach tab, weekly reviews and photo import ask Claude, which outside the Claude
-                app needs your own Anthropic API key (console.anthropic.com, billed per question). The key
-                stays on this device and questions go straight to Anthropic.
-              </p>
-              <label class="small"
-                >API key<input
-                  id="sa-key"
-                  type="password"
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-              /></label>
-              <div class="row" style="margin-top: 8px">
-                <button type="button" class="primary" id="sa-keysave" style="flex: 1">Save key</button
-                ><button type="button" id="sa-keydel" hidden>Remove</button>
-              </div>
-              <span class="small" id="sa-keymsg" role="status"></span>
-            </div>
-            <div class="card" id="sa-app" hidden>
-              <h2>This app</h2>
-              <p class="small" id="sa-install" style="margin: 0 0 8px"></p>
-              <button type="button" class="primary" id="sa-installgo" style="width: 100%" hidden>
-                Install app
+          <div>
+            <div class="rows" id="pl-days"></div>
+            <div class="rows" style="margin-top: 8px">
+              <details class="fold" id="pl-volf">
+                <summary>
+                  <span class="fl">Planned sets per muscle</span><span class="small" id="pl-volv"></span>
+                </summary>
+                <div><div class="vol" id="pl-vol"></div></div>
+              </details>
+              <button type="button" class="qrow" id="pl-reset">
+                <span>Reset to the default plan</span>
               </button>
-              <p class="small" id="sa-store" style="margin: 8px 0 0"></p>
-              <p class="small" id="sa-ver" style="margin: 8px 0 0"></p>
             </div>
           </div>
-        </div>
-        <div class="pbar" id="pl-bar" hidden>
-          <span>Unsaved changes</span><button type="button" id="pl-undo">Discard</button
-          ><button type="button" class="primary" id="pl-save2">Save</button>
+          <div>
+            <h2>Settings</h2>
+            <div class="rows">
+              <details class="fold" id="s-phf">
+                <summary>
+                  <span class="fl">Phase and dates</span><span class="small" id="s-phv"></span>
+                </summary>
+                <div class="sfields">
+                  <label
+                    >Phase<select id="s-phase">
+                      <option>Cut</option>
+                      <option>Maintenance</option>
+                      <option>Bulk</option>
+                    </select></label
+                  >
+                  <label>Phase name<input id="s-name" /></label>
+                  <label>Mid DEXA<input id="s-mid" type="date" /></label>
+                  <label>End DEXA<input id="s-end" type="date" /></label>
+                </div>
+              </details>
+              <details class="fold" id="s-rsf">
+                <summary><span class="fl">Rest timer</span><span class="small" id="s-rsv"></span></summary>
+                <div>
+                  <div class="sfields">
+                    <label>Seconds<input id="s-rest" inputmode="numeric" /></label>
+                  </div>
+                  <p class="small" style="margin: 10px 0 4px">When rest is over, on this device</p>
+                  <div class="row" style="justify-content: flex-start">
+                    <div class="chips" id="s-sig" role="group" aria-label="Rest over signal"></div>
+                    <button type="button" id="s-sigtest">Test</button>
+                  </div>
+                  <p class="small" id="s-sigmsg" style="margin: 6px 0 0">
+                    Plays only while the app is open on screen, and not when the phone is on silent.
+                  </p>
+                </div>
+              </details>
+              <details class="fold" id="sa-sync" hidden>
+                <summary>
+                  <span class="fl">Backup and sync</span><span class="tag plain grey" id="sa-state">Off</span>
+                </summary>
+                <div>
+                  <p class="small" id="sa-line" style="margin: 0 0 10px"></p>
+                  <div class="stack" id="sa-off">
+                    <ol class="small steps">
+                      <li>
+                        Open
+                        <a
+                          id="sa-tokenlink"
+                          href="https://github.com/settings/personal-access-tokens/new"
+                          target="_blank"
+                          rel="noopener"
+                          >GitHub: new access token</a
+                        >. The name, expiry and permission are filled in.
+                      </li>
+                      <li>
+                        Under Repository access choose <b>Only select repositories</b>, then pick
+                        <b>training-data</b>.
+                      </li>
+                      <li>Tap Generate token, copy it, and paste it here.</li>
+                    </ol>
+                    <label class="small"
+                      >Access token<input
+                        id="sa-token"
+                        type="password"
+                        autocomplete="off"
+                        autocapitalize="off"
+                        spellcheck="false"
+                        placeholder="github_pat_…"
+                    /></label>
+                    <label class="small"
+                      >Data repository<input
+                        id="sa-repo"
+                        value="training-data"
+                        autocapitalize="off"
+                        spellcheck="false"
+                    /></label>
+                    <button type="button" class="primary" id="sa-connect" style="width: 100%">Connect</button>
+                    <span class="small"
+                      >The token is kept on this device only and can reach nothing except that one
+                      repository.</span
+                    >
+                  </div>
+                  <div class="row" id="sa-on" hidden>
+                    <button type="button" class="primary" id="sa-now" style="flex: 1">Sync now</button
+                    ><button type="button" id="sa-disc">Disconnect</button>
+                  </div>
+                  <span class="small" id="sa-msg" role="status"></span>
+                </div>
+              </details>
+              <details class="fold" id="sa-ai" hidden>
+                <summary>
+                  <span class="fl">Coach key</span><span class="tag plain grey" id="sa-keystate">Off</span>
+                </summary>
+                <div>
+                  <p class="small" style="margin: 0 0 10px">
+                    Optional. The Coach tab, weekly reviews and photo import ask Claude, which outside the
+                    Claude app needs your own Anthropic API key (console.anthropic.com, billed per question).
+                    The key stays on this device and questions go straight to Anthropic.
+                  </p>
+                  <label class="small"
+                    >API key<input
+                      id="sa-key"
+                      type="password"
+                      autocomplete="off"
+                      autocapitalize="off"
+                      spellcheck="false"
+                  /></label>
+                  <div class="row" style="margin-top: 8px">
+                    <button type="button" class="primary" id="sa-keysave" style="flex: 1">Save key</button
+                    ><button type="button" id="sa-keydel" hidden>Remove</button>
+                  </div>
+                  <span class="small" id="sa-keymsg" role="status"></span>
+                </div>
+              </details>
+              <details class="fold" id="sa-app" hidden>
+                <summary>
+                  <span class="fl" id="sa-appt">Install the app</span><span class="small" id="sa-appv"></span>
+                </summary>
+                <div>
+                  <p class="small" id="sa-install" style="margin: 0 0 8px"></p>
+                  <button type="button" class="primary" id="sa-installgo" style="width: 100%" hidden>
+                    Install app
+                  </button>
+                  <p class="small" id="sa-store" style="margin: 8px 0 0"></p>
+                  <p class="small" id="sa-ver" style="margin: 8px 0 0"></p>
+                </div>
+              </details>
+            </div>
+          </div>
         </div>
       </section>
     </main>
