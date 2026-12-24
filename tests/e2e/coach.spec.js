@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.js';
+import { test, expect, fold } from './fixtures.js';
 
 const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
 const start = {
@@ -73,6 +73,7 @@ async function fakeAnthropic(context, replies) {
 
 async function saveKey(page) {
   await page.goto('/#plan');
+  await fold(page, '#sa-ai');
   await page.locator('#sa-key').fill('sk-ant-api03-test-key-0123456789abcdef');
   await page.locator('#sa-keysave').click();
   await expect(page.locator('#sa-keystate')).toHaveText('On');
@@ -88,6 +89,7 @@ test('without a key the coach explains what is needed and photo import is hidden
 
 test('rejects something that is not an API key', async ({ page }) => {
   await page.goto('/#plan');
+  await fold(page, '#sa-ai');
   await page.locator('#sa-key').fill('hello');
   await page.locator('#sa-keysave').click();
   await expect(page.locator('#sa-keymsg')).toContainText('does not look like');

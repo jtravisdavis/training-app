@@ -1,4 +1,4 @@
-import { test, expect, TODAY, logSet, setsOf, connect, background, session } from './fixtures.js';
+import { test, expect, TODAY, logSet, setsOf, connect, fold, background, session } from './fixtures.js';
 
 test('first run: logs a set, keeps it after a reload, and says it is not backed up', async ({ page }) => {
   await page.goto('/');
@@ -195,6 +195,7 @@ test('downloads a full JSON backup', async ({ page }) => {
   await page.goto('/');
   await logSet(page, 60, 6);
   await page.goto('/#week');
+  await fold(page, '#b-fold');
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#b-json').click()]);
   expect(download.suggestedFilename()).toBe(`training-log-${TODAY}.json`);
   const data = JSON.parse(await (await import('node:fs/promises')).readFile(await download.path(), 'utf8'));

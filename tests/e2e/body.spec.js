@@ -1,4 +1,4 @@
-import { test, expect, TODAY, connect, background } from './fixtures.js';
+import { test, expect, TODAY, connect, fold, background } from './fixtures.js';
 
 // Made-up numbers for a made-up person: 92 kg at a scan on 1 Nov, losing half a kilo a week since.
 const SCAN = { w: 92, fat: 23, ffm: 69 };
@@ -62,7 +62,7 @@ test('a new device shows the trend, the estimate, the weeks and the scans from t
   await expect(hero).toContainText('23.7%');
   await expect(page.locator('#bd-ck')).toContainText('86');
   await expect(page.locator('#bd-chart polyline')).toHaveCount(1);
-  await expect(page.locator('#bd-chart circle')).toHaveCount(40);
+  await expect(page.locator('#bd-chart circle.day')).toHaveCount(40);
   await expect(page.locator('#bd-weeks tr')).not.toHaveCount(0);
   await expect(page.locator('#bd-weeks')).toContainText('2,450');
   await expect(page.locator('#bd-dexa li')).toHaveCount(1);
@@ -86,9 +86,10 @@ test('only a real problem is red, and the rate is a three-week trend', async ({ 
   // Half a kilo a week off about 90 kg is on target, day after day.
   await expect(page.locator('#bd-hero')).toContainText('−0.56%');
   await expect(page.locator('#bd-ck')).toContainText('at this trend');
-  await expect(page.locator('#bd-flags .tag.red')).toHaveCount(0);
+  await expect(page.locator('#bd-flags .alert')).toHaveCount(0);
   // The estimate has moved far enough for a new scan: worth knowing, not an alarm.
-  await expect(page.locator('#bd-flags .tag')).toHaveText(['DEXA due']);
+  await expect(page.locator('#bd-flags .tag')).toHaveCount(0);
+  await expect(page.locator('#bd-flags > div')).toHaveText([/^DEXA due\s*Reminder$/]);
 });
 
 test('a morning scan stands in for the weight until one is typed', async ({ page, gh }) => {
@@ -108,6 +109,7 @@ test('a DEXA and new targets typed on the phone reach the repository', async ({ 
   await connect(page);
   await expect(page.locator('#sa-state')).toHaveText('Backed up');
   await page.goto('/#body');
+  await fold(page, '#bd-sc');
   await page.locator('#v-body summary', { hasText: 'Add a DEXA' }).click();
   const df = page.locator('#bd-df');
   await df.locator('[name=date]').fill('2026-12-10');
@@ -120,7 +122,7 @@ test('a DEXA and new targets typed on the phone reach the repository', async ({ 
   await df.locator('button').click();
   await expect(page.locator('#bd-dmsg')).toContainText('Added');
   await expect(page.locator('#bd-dexa li')).toHaveCount(2);
-  await page.locator('#bd-tg summary').click();
+  await fold(page, '#bd-tg');
   await expect(page.locator('#bd-cf [name=kcal]')).toHaveValue('2500');
   await expect(page.locator('#bd-padj')).toContainText('7 Dec 2026');
   await page.locator('#bd-cf [name=checkpointKg]').fill('85');

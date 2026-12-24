@@ -73,6 +73,7 @@ function wireSync(sync, hooks) {
     $('#sa-msg').classList.toggle('warn', !!bad);
   };
 
+  let was = '';
   sync.onStatus((st) => {
     const v = syncLine(st);
     const on = st.state !== 'off';
@@ -80,7 +81,11 @@ function wireSync(sync, hooks) {
     $('#sa-on').hidden = !on;
     const chip = $('#sa-state');
     chip.textContent = on ? v.tag || 'Backed up' : 'Off';
-    chip.className = 'tag ' + (on ? v.cls : 'grey');
+    // Quiet while all is well. Something to do about it is a filled tag.
+    chip.className = 'tag ' + (!on ? 'plain grey' : v.cls === 'red' ? 'red' : 'plain ' + v.cls);
+    // Setting it up, and a token that stopped working, are what this row is there for: open it.
+    if (st.state !== was && (!on || st.state === 'auth')) card.open = true;
+    was = st.state;
     $('#sa-line').textContent = v.line;
     $('#sa-now').disabled = st.state === 'syncing';
     hooks.onStatus?.(st);
@@ -142,7 +147,7 @@ function wireCoachKey(hooks) {
   const paint = (t) => {
     const has = !!coachKey();
     $('#sa-keystate').textContent = has ? 'On' : 'Off';
-    $('#sa-keystate').className = 'tag ' + (has ? 'green' : 'grey');
+    $('#sa-keystate').className = 'tag plain ' + (has ? 'green' : 'grey');
     $('#sa-keydel').hidden = !has;
     $('#sa-key').placeholder = has ? 'Key saved on this device' : 'sk-ant-…';
     $('#sa-keymsg').textContent = t || '';
@@ -171,9 +176,14 @@ function wireInstall(storage) {
     /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   const line = $('#sa-install');
-  if (installed)
+  const done = () => {
+    $('#sa-appt').textContent = 'This app';
+    $('#sa-appv').textContent = 'Installed';
+  };
+  if (installed) {
+    done();
     line.textContent = 'Installed on this device. It opens full screen and works with no connection.';
-  else if (ios)
+  } else if (ios)
     line.textContent =
       'To install on an iPhone or iPad: open this page in Safari, tap Share, then Add to Home Screen. Installed, it opens full screen, works with no connection, and iOS keeps its data.';
   else
@@ -190,6 +200,7 @@ function wireInstall(storage) {
   });
   addEventListener('appinstalled', () => {
     $('#sa-installgo').hidden = true;
+    done();
     line.textContent = 'Installed on this device.';
   });
 

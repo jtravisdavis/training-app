@@ -53,40 +53,63 @@ function renderHero(b) {
     c = b.cfg,
     ph = ctx.phase().phase;
   const cell = (k, big, s) =>
-    `<div><div class="k">${k}</div><div class="big num">${big}</div><div class="s">${s}</div></div>`;
+    `<div><div class="small">${k}</div><div class="big num">${big}</div><div class="small">${s}</div></div>`;
   const target =
     ph === 'Cut'
-      ? `target −${f1(c.rateMin * 100, 2)} to −${f1(c.rateMax * 100, 2)}%`
+      ? `Target ${signed(-c.rateMin * 100, 2)} to ${signed(-c.rateMax * 100, 2)}%`
       : ph === 'Bulk'
-        ? `target +${c.bulkMin} to +${c.bulkMax} lb`
-        : 'target ±0';
+        ? `Target +${c.bulkMin} to +${c.bulkMax} lb`
+        : 'Target ±0';
+  const gap = e && c.goalFfm != null ? c.goalFfm - e.ffm : null;
   $('#bd-hero').innerHTML =
     cell(
       '7-day average',
       w == null ? '–' : f1(w) + ' kg',
-      w == null ? 'needs 3 weigh-ins' : f1(w * LB) + ' lb',
+      w == null ? 'Needs 3 weigh-ins' : f1(w * LB) + ' lb',
     ) +
     cell(
-      'Rate a week, 21-day trend',
-      r == null ? '–' : signed(r * 100, 2) + '%',
-      r == null ? 'needs 2 weeks of weights' : target,
+      'Rate, 21-day trend',
+      r == null ? '–' : signed(r * 100, 2) + '% <span class="small">a week</span>',
+      r == null ? 'Needs 2 weeks of weights' : target,
     ) +
     cell(
-      'Body fat, DEXA scale',
+      'Body fat',
       e ? f1(e.pf * 100) + '%' : '–',
-      e ? `± ${f1((e.pm / w) * 100)} pts · fat ${f1(e.fat)} kg` : 'needs a DEXA and weights',
+      e ? `± ${f1((e.pm / w) * 100)} points, DEXA scale` : 'Needs DEXA and weights',
     ) +
     cell(
       'Fat-free mass',
       e ? f1(e.ffm) + ' kg' : '–',
       c.goalFfm == null
-        ? ''
-        : e
-          ? `goal ${f1(c.goalFfm)} · gap ${f1(c.goalFfm - e.ffm)}`
-          : `goal ${f1(c.goalFfm)} kg`,
+        ? e
+          ? `Fat ${f1(e.fat)} kg`
+          : ''
+        : `Goal ${f1(c.goalFfm)}` + (gap == null ? ' kg' : gap > 0 ? `, ${f1(gap)} to go` : ', reached'),
     );
   const p = ctx.phase();
   $('#bd-phase').textContent = p.name || p.phase;
+}
+
+/** What each flag says in full, and how loud it is: a change is called for, a reminder, or a remark. */
+function renderFlags(b) {
+  const say = {
+    Slow: ['Rate below target for two weeks', 'Slow', 'alert'],
+    Fast: ['Rate above target for two weeks', 'Fast', 'alert'],
+    'Lean-loss flag': ['Two anchor lifts down more than 5%', 'Lean loss', 'alert bad'],
+    'Weight floor': ['Weight is at the floor', 'Floor', 'alert bad'],
+    'Bulk ceiling': ['Body fat is at the bulk ceiling', 'Ceiling', 'alert'],
+    'Cut target reached': ['Cut target reached', 'Reminder', ''],
+    'DEXA due': ['DEXA due', 'Reminder', ''],
+  };
+  $('#bd-flags').innerHTML = b
+    .flags(date, { leanLoss: date === ctx.today && ctx.leanLoss() })
+    .map((x) => {
+      const [text, tag, cls] = say[x] || [];
+      return text == null
+        ? `<p>${esc(x)}</p>`
+        : `<div class="${cls}"><span>${text}</span><span class="${cls ? `tag ${/bad/.test(cls) ? 'red' : 'amber'}` : 'chip'}">${tag}</span></div>`;
+    })
+    .join('');
 }
 
 function renderCk(b) {
@@ -94,12 +117,9 @@ function renderCk(b) {
     el = $('#bd-ck');
   el.hidden = !ck;
   if (!ck) return;
-  let t = 'needs 3 weigh-ins';
-  if (ck.w != null) {
-    t = ck.left <= 0 ? 'Reached' : f1(ck.left) + ' kg to go';
-    if (ck.weeks) t += ` · about ${ck.weeks} wk at this trend`;
-  }
-  el.innerHTML = `<div class="row" style="flex-wrap:wrap"><b>Checkpoint ${f1(ck.ck)} kg (${Math.round(ck.ck * LB)} lb)</b><span class="small">${esc(t)}</span></div><span class="bbar"><i style="width:${Math.round(ck.pct * 100)}%"></i></span><div class="small" style="margin-top:4px">A waypoint. The DEXA confirms the end of the phase, not the scale.</div>`;
+  const left = ck.w == null ? 'needs 3 weigh-ins' : ck.left <= 0 ? 'reached' : f1(ck.left) + ' kg to go',
+    when = ck.weeks ? `About ${ck.weeks} week${ck.weeks === 1 ? '' : 's'} at this trend. ` : '';
+  el.innerHTML = `<div class="row"><span class="small">Checkpoint</span><b>${f1(ck.ck)} kg, ${left}</b></div><span class="bbar"><i style="width:${Math.round(ck.pct * 100)}%"></i></span><div class="small" style="margin-top:6px">${when}The DEXA confirms the end of the phase, not the scale.</div>`;
 }
 
 function renderChart(b) {
@@ -109,51 +129,59 @@ function renderChart(b) {
   if (!W) return;
   const t = b.trend(date, 56),
     last = t.span - 1,
-    all = [...t.pts, ...t.line].map((p) => p.v);
+    all = [...t.pts, ...t.line].map((p) => p.v),
+    ends = $('#bd-ends');
   if (!all.length) {
     s.innerHTML =
-      '<text x="10" y="24" font-size="14" fill="var(--mute)">No weights in this window yet.</text>';
+      '<text x="4" y="24" font-size="14" fill="var(--mute)">No weights in these 8 weeks yet.</text>';
+    ends.innerHTML = '';
     return;
   }
-  const lo = Math.floor(Math.min(...all) - 0.5),
-    hi = Math.ceil(Math.max(...all) + 0.5),
-    L = 36,
-    R = 10,
-    T = 10,
-    B = 26;
-  const x = (i) => L + (i / last) * (W - L - R),
+  const lo = Math.floor(Math.min(...all) - 0.3),
+    hi = Math.ceil(Math.max(...all) + 0.3),
+    L = 30,
+    R = 8,
+    T = 18,
+    B = 8;
+  const x = (i) => L + 4 + (i / last) * (W - L - R - 4),
     y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - B);
-  let g = '';
-  const step = hi - lo > 6 ? 2 : 1;
-  for (let v = lo; v <= hi; v += step)
-    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`;
-  for (let i = 0; i <= last; i += W < 520 ? 14 : 7) {
-    g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--mute)">${short(add(t.start, i))}</text>`;
-  }
+  let g = [hi, (hi + lo) / 2, lo]
+    .map(
+      (v, i) =>
+        `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>${i === 1 ? '' : `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`}`,
+    )
+    .join('');
   const ck = b.cfg.checkpointKg;
   if (ctx.phase().phase === 'Cut' && typeof ck === 'number' && ck >= lo && ck <= hi)
     g += `<line x1="${L}" x2="${W - R}" y1="${y(ck)}" y2="${y(ck)}" stroke="var(--green)" stroke-dasharray="6 4"/><text x="${W - R - 4}" y="${y(ck) - 4}" text-anchor="end" font-size="12" fill="var(--green)">Checkpoint</text>`;
   const a = b.anchor(date);
   if (a && a.date >= t.start && a.date <= date) {
-    const i = Math.round((pd(a.date) - pd(t.start)) / 864e5);
-    g += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="var(--red)" stroke-dasharray="4 4"/><text x="${x(i) + 4}" y="${T + 12}" font-size="12" fill="var(--red)">DEXA</text>`;
+    const i = Math.round((pd(a.date) - pd(t.start)) / 864e5),
+      side = x(i) < L + 24 ? 'start' : x(i) > W - R - 24 ? 'end' : 'middle';
+    g += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="var(--mute)" stroke-dasharray="4 4"/><text x="${x(i)}" y="${T - 6}" text-anchor="${side}" font-size="12" fill="var(--mute)">DEXA</text>`;
   }
   g += t.pts
     .map(
       (p) =>
-        `<circle cx="${x(p.i)}" cy="${y(p.v)}" r="3.5" fill="var(--mute)" opacity=".7"><title>${esc(dated(p.date))} ${f1(p.v)}</title></circle>`,
+        `<circle class="day" cx="${x(p.i)}" cy="${y(p.v)}" r="2.5" fill="var(--mute)" opacity=".55"><title>${esc(dated(p.date))} ${f1(p.v)}</title></circle>`,
     )
     .join('');
+  const from = t.line[0],
+    to = t.line.at(-1);
   if (t.line.length > 1)
-    g += `<polyline points="${t.line.map((p) => x(p.i) + ',' + y(p.v)).join(' ')}" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linejoin="round"/>`;
+    g += `<polyline points="${t.line.map((p) => x(p.i) + ',' + y(p.v)).join(' ')}" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  if (to) g += `<circle cx="${x(to.i)}" cy="${y(to.v)}" r="4.5" fill="var(--blue)"/>`;
   s.innerHTML = g;
+  ends.innerHTML = to
+    ? `<span>${from === to ? '' : `${f1(from.v)} kg, ${short(from.date)}`}</span><b>${f1(to.v)} kg, ${to.date === ctx.today ? 'today' : short(to.date)}</b>`
+    : '';
 }
 
 function renderForm(b) {
   const d = days[date] || {},
     f = $('#bd-f').elements,
     isToday = date === ctx.today;
-  $('#bd-logt').textContent = (isToday ? 'Log today' : 'Log') + ' · ' + weekday(date);
+  $('#bd-logt').textContent = isToday ? 'Log today' : 'Log ' + weekday(date);
   const other = formDate !== date;
   // Never write over a box that is being typed in.
   const mine = (k) => other || (!touched.has(k) && document.activeElement !== f[k]);
@@ -176,14 +204,14 @@ function renderFood(b) {
     c = b.cfg,
     kcalT = (i?.type && c.kcalByType?.[i.type]) || c.kcal,
     steps = days[date]?.steps;
-  const bar = (label, v, t) =>
-    `<div><div class="row"><span>${label}</span><span class="num">${int(v)}${t ? ' / ' + int(t) : ''}</span></div>${t ? `<span class="bbar"><i style="width:${v == null ? 0 : Math.min(100, (v / t) * 100)}%"></i></span>` : ''}</div>`;
-  let h = i
-    ? bar('kcal' + (i.type ? ` (${esc(i.type)} day)` : ''), i.kcal, kcalT) +
-      bar('Protein g', i.p, c.protein) +
-      `<div class="small">Carbs ${int(i.c)} g · fat ${int(i.fat)} g. Food comes from Ăn Gì.</div>`
-    : '<div class="small">No food total for this day yet. Ăn Gì sends it once a day, after the day has ended.</div>';
-  if (c.steps) h += bar('Steps', steps, c.steps);
+  const of = (v, t, unit) => `<b>${int(v)}${t ? ' of ' + int(t) : ''}${unit}</b>`;
+  let h = `<span class="small">${date === ctx.today ? "Today's food" : 'Food, ' + weekday(date)}${i?.type ? `, ${esc(i.type)} day` : ''}</span>`;
+  h += i
+    ? of(i.kcal, kcalT, ' kcal') +
+      of(i.p, c.protein, ' g protein') +
+      `<span class="small">Carbs ${int(i.c)} g, fat ${int(i.fat)} g. From Ăn Gì.</span>`
+    : '<span class="small">No total for this day yet. Ăn Gì sends it once a day, after the day has ended.</span>';
+  if (steps != null) h += of(steps, c.steps, ' steps');
   $('#bd-food').innerHTML = h;
 }
 
@@ -265,17 +293,12 @@ export function renderBody() {
   if (!started) return;
   const b = model();
   $('#bd-date').value = date;
+  $('#bd-day').textContent = weekday(date);
   $('#bd-date').max = ctx.today;
   $('#bd-next').disabled = date >= ctx.today;
   renderHero(b);
   renderCk(b);
-  $('#bd-flags').innerHTML = b
-    .flags(date, { leanLoss: date === ctx.today && ctx.leanLoss() })
-    .map(
-      (x) =>
-        `<span class="tag ${isProblem(x) ? 'red' : 'grey'}">${esc(x)}${/^(Slow|Fast)$/.test(x) ? ' for two weeks' : ''}</span>`,
-    )
-    .join('');
+  renderFlags(b);
   renderChart(b);
   renderForm(b);
   renderFood(b);

@@ -55,6 +55,9 @@ export async function logSet(page, kg, reps, i = 0) {
 
 export const setsOf = (page, i = 0) => card(page, i).locator('ol.sets li');
 
+/** Tap a folded section open, or shut. */
+export const fold = (page, id) => page.locator(id + ' > summary').click();
+
 export async function connect(page, token = 'github_pat_good') {
   await page.goto('/#plan');
   await page.locator('#sa-token').fill(token);
