@@ -159,7 +159,7 @@ function wireCoachKey(hooks) {
       return paint('That does not look like an Anthropic API key. It starts with sk-ant-.');
     setCoachKey(k);
     $('#sa-key').value = '';
-    paint('Saved. The Coach tab and photo import are on.');
+    paint('Saved. The Coach tab and the photo buttons are on.');
     hooks.onCoachKey?.();
   });
   $('#sa-keydel').addEventListener('click', () => {

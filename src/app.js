@@ -68,6 +68,32 @@ import {
   toKg,
 } from './domain/sets.js';
 import { parseSpoken } from './domain/speech.js';
+import {
+  formTask,
+  join,
+  machineFor,
+  machineTask,
+  noteTask,
+  readForm,
+  readMachine,
+  readNote,
+  saidBack,
+  setupLines,
+} from './domain/adding.js';
+import {
+  addBar,
+  CAM,
+  canRead,
+  hear,
+  MIC,
+  micAttrs,
+  pickPhotos,
+  place,
+  shrink,
+  startAdding,
+  stopHearing,
+} from './adding.js';
+import { blobsOf, createLine } from './photos.js';
 
 const $ = (s) => document.querySelector(s);
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
@@ -99,6 +125,7 @@ let db = null,
   cfg = { ...DEF_CFG },
   sessions = {},
   setups = {},
+  setupsIn = false,
   hist = [],
   view = 'today';
 // The training day. It moves on while the app stays open: see rollDay().
@@ -344,6 +371,7 @@ function vo2Chart(svg) {
   g += `<text x="${L}" y="${H - 5}" font-size="13" fill="var(--mute)">${esc(short(ymd(new Date(t0))))}</text><text x="${W - R}" y="${H - 5}" text-anchor="end" font-size="13" fill="var(--mute)">today</text>`;
   svg.innerHTML = g;
 }
+const VSRC = ['Watch', 'Lab'];
 let vSrc = 'Watch';
 function renderCardio() {
   const w = vo2.filter((q) => q.src !== 'Lab'),
@@ -361,9 +389,9 @@ function renderCardio() {
         : 'No lab test yet'
     }</span><span class="small">${ll && lw ? `Watch ${fmt(lw.v)}, ${esc(short(lw.date))}` : `Goal ${VO2GOAL} on a lab test`}</span></div>${was ? `<p class="small" style="margin:2px 0 0">${esc(was)}</p>` : ''}`;
   vo2Chart($('#v-chart'));
-  $('#v-src').innerHTML = ['Watch', 'Lab']
-    .map((x) => `<button type="button" aria-pressed="${x === vSrc}">${x}</button>`)
-    .join('');
+  $('#v-src').innerHTML = VSRC.map(
+    (x) => `<button type="button" aria-pressed="${x === vSrc}">${x}</button>`,
+  ).join('');
   if (!$('#v-date').value) $('#v-date').value = today;
   $('#v-date').max = today;
   $('#v-list').innerHTML = vo2
@@ -480,6 +508,8 @@ let draft = null,
   openI = null,
   showPick = false,
   menuI = null,
+  // The lift whose machine note is open.
+  machX = null,
   ent = {},
   scrollTo = null,
   undoSnap = null,
@@ -658,6 +688,7 @@ function renderToday() {
   renderBrief();
   $('#t-add').innerHTML = '<option value="">Add an exercise…</option>' + exByMuscle();
   if (document.activeElement !== $('#t-note')) $('#t-note').value = draft.note || '';
+  $('#t-photos').innerHTML = noteRows();
   $('#t-finish').textContent =
     wd !== today
       ? 'Save session'
@@ -806,11 +837,11 @@ function card(it, i, next) {
       ? ''
       : `${it.sets.length ? `<select data-f="rename" aria-label="Move the logged sets to another exercise"><option value="">Logged on the wrong lift? Move sets to…</option>${swapOpts}</select>` : ''}
      <div class="mrow"><span>Sets today</span><span class="sc"><button type="button" data-act="sdec" aria-label="One less set" ${plan.sets <= 1 ? 'disabled' : ''}>−</button><b>${esc(plan.sets)}</b><button type="button" data-act="sinc" aria-label="One more set">+</button></span></div>
-     <label class="small">Setup at ${esc(draft.gym)}<input data-f="setup" value="${esc(setupOf(it))}" placeholder="Seat, angle, machine, grip" enterkeyhint="done"></label>
+     <label class="small">Setup at ${esc(draft.gym)}<input data-f="setup" value="${esc(setupOf(it))}" placeholder="Seat, angle, machine, grip" enterkeyhint="done"></label>${addBar('setup', 'the setup note')}
      ${pi >= 0 ? `<p class="small">Superset with ${esc(draft.items[pi].ex)}: alternate sets, rest after the pair.</p>` : ''}${I.note ? `<p class="small">${esc(I.note)}.</p>` : ''}`,
     head = (
       sub,
-    ) => `<div class="top"><div><h3>${ssl ? `<span class="tag blue">${ssl}</span> ` : ''}${esc(it.ex)}</h3><div class="tgt">${sub}</div></div>${i === openI && !mustOpen(it, i, next) ? `<button type="button" class="close arrow" data-act="close" aria-expanded="true" aria-label="Close ${esc(it.ex)}"></button>` : ''}<button type="button" class="more arrow" data-act="more" aria-expanded="${menuI === i}" aria-label="Options for ${esc(it.ex)}">⋯</button></div>
+    ) => `<div class="top"><div><h3>${ssl ? `<span class="tag blue">${ssl}</span> ` : ''}${esc(it.ex)}</h3><div class="tgt">${sub}</div></div>${i === openI && !mustOpen(it, i, next) ? `<button type="button" class="close arrow" data-act="close" aria-expanded="true" aria-label="Close ${esc(it.ex)}"></button>` : ''}${I.c ? '' : `<button type="button" class="more photo" data-act="snap" aria-label="Photo of the machine for ${esc(it.ex)}">${CAM}</button>`}<button type="button" class="more arrow" data-act="more" aria-expanded="${menuI === i}" aria-label="Options for ${esc(it.ex)}">⋯</button></div>
    <div class="menu${menu}">${menu ? swapRows(it, 'Machine taken? Swap for:') : ''}<select data-f="swap" aria-label="Swap exercise"><option value="">Swap for…</option>${swapOpts}</select><button type="button" data-act="rm">Remove from today</button>${more}</div>`;
   if (I.c) {
     const c = { ...it.cardio, ...typedOf(cardioKey(it)) },
@@ -823,6 +854,7 @@ function card(it, i, next) {
    ${prev ? `<div class="last"><span class="small">Last · ${esc(short(prev.date))}</span><br><b class="num" style="font-size:18px">${esc(cardioTxt(prev.c))}</b></div>` : ''}
    ${fb ? `<div class="cue ${fb.k}">${esc(fb.t)}</div>` : ''}
    <div class="entry ${v4 ? 'c4' : 'c3'}">${inp('mode', 'Mode', c.mode || prev?.c.mode || 'Bike')}${v4 ? inp('rounds', 'Rounds done', c.rounds ?? 4, 1) + inp('peak', 'Peak HR', c.peak, 1) + inp('rec', 'HR 1 min after', c.rec, 1) : inp('min', 'Minutes', c.min, 1) + inp('hr', 'Avg HR', c.hr, 1)}<button class="primary log" type="button" data-act="cardio">${it.cardio ? 'Update' : 'Log ' + esc(it.ex)}</button></div>
+   ${addBar('cardio', 'the numbers')}
    ${v4 ? '<div class="small" style="margin-top:6px">Peak = highest heart rate in the session. Then read it again 1 minute after the last round ends, standing still.</div>' : ''}</div>`;
   }
   const last = lastPerf(it.ex, draft.gym, draft.id),
@@ -838,7 +870,7 @@ function card(it, i, next) {
     n = it.sets.length + 1,
     extra = n > plan.sets,
     note = wd === today ? noteFor(it.ex, reviews, today) : '',
-    away = !menu && !it.sets.length && !fits(it.ex, kitNow());
+    away = !menu && !it.sets.length && !fits(it.ex, kitNow()) && !seenHere(it);
   const row = (s, j) =>
     editSet && editSet.i === i && editSet.j === j
       ? `<li class="ed"><span class="n">${j + 1}</span><input data-f="ekg" inputmode="decimal" value="${esc(s.kg)}" aria-label="Set ${j + 1} kg">kg ×${I.u ? `<input data-f="el" inputmode="numeric" value="${esc(s.l ?? s.reps)}" aria-label="Left reps">L <input data-f="er" inputmode="numeric" value="${esc(s.r ?? s.reps)}" aria-label="Right reps">R` : `<input data-f="ereps" inputmode="numeric" value="${esc(s.reps)}" aria-label="Set ${j + 1} reps">`}<button type="button" class="primary" data-act="esave" data-j="${j}">Save</button><button type="button" data-act="ecancel">Cancel</button></li>`
@@ -849,13 +881,13 @@ function card(it, i, next) {
    ${c ? `<div class="cue ${c.k}">${esc(c.t)}</div>` : ''}${st?.tip ? `<div class="stip ${st.c}">${esc(st.tip)}</div>` : ''}${note ? `<div class="stip blue"><b>Coach:</b> ${esc(note)}</div>` : ''}
    ${away ? swapRows(it, 'Often missing in a hotel gym. Swap for:') : ''}
    <div class="setl small" ${setup ? '' : 'hidden'}>${esc(setup)}</div>
+   ${machLine(it)}
    <div class="entry ${I.u ? 'uni' : ''}">${stp('kg', kgLabel(I), e.kg, 'decimal')}${I.u ? stp('l', 'Left reps', e.l, 'numeric') + stp('r', 'Right reps', e.r, 'numeric') : stp('reps', 'Reps', e.reps, 'numeric')}
     ${I.pl ? `<div class="plates small" aria-live="polite">${esc(plateTxt(it.ex, e.kg))}</div>` : ''}
-    <div class="logrow">${dict && wd === today ? `<button class="mic" type="button" data-act="mic" aria-pressed="${micI === i}" aria-label="${micI === i ? 'Listening. Tap to stop' : 'Speak the set'}">${MIC}</button>` : ''}<button class="primary log" type="button" data-act="log">${extra ? 'Log extra set ' + n : 'Log set ' + n + ' of ' + plan.sets}</button></div></div>
+    <div class="logrow">${wd === today ? `<button class="mic" type="button" data-act="mic" ${micAttrs('set|' + i)} aria-label="Speak the set">${MIC}</button>` : ''}<button class="primary log" type="button" data-act="log">${extra ? 'Log extra set ' + n : 'Log set ' + n + ' of ' + plan.sets}</button></div></div>
+   ${machLoad(it)}
    ${it.sets.length ? `<ol class="sets">${it.sets.map(row).join('')}</ol>` : ''}</div>`;
 }
-const MIC =
-  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 /** What the weight box counts, where the plain word kg would leave a doubt. */
 const kgLabel = (I) =>
   I.bw
@@ -866,6 +898,30 @@ const kgLabel = (I) =>
         ? 'kg per dumbbell'
         : 'kg';
 const setupOf = (it) => setups[slug(draft.gym + '|' + it.ex)]?.t || '';
+/** He took a photo of the machine for this lift here, so it is not missing. */
+const seenHere = (it) => machineFor(setups, draft.gym, it.ex, today)?.old === false || !!snapsOf(it).length;
+const snapsOf = (it) => photos.find('machine', (a) => a.gym === draft.gym && a.ex === it.ex);
+/** What Claude noted from a photo of the machine, one line until it is opened, and photos still being read. */
+function machLine(it) {
+  const m = machineFor(setups, draft.gym, it.ex, today),
+    on = machX === it.ex,
+    waiting = snapsOf(it);
+  return `<div class="mach" ${m || waiting.length ? '' : 'hidden'}>${
+    m
+      ? `<button type="button" class="arrow" data-act="mach" aria-expanded="${on}"><span>${m.old ? `<span class="tag plain amber">${esc(short(m.at))}, maybe another gym</span> ` : ''}<b>${esc(m.name)}.</b> ${esc(m.key)}</span></button>${
+          on
+            ? `<div>${m.text ? `<p class="small">${esc(m.text)}</p>` : ''}<p class="small">From a photo on ${esc(short(m.at))}${m.of === it.ex ? '' : ', taken for ' + esc(m.of)}. Claude can be wrong: check it against the machine.</p><button type="button" data-act="machrm">Remove this note</button></div>`
+            : ''
+        }`
+      : ''
+  }${waiting.map(photoRow).join('')}</div>`;
+}
+/** A load worked out from the photo, for the session it was taken in. Under Log, so that Log stays in view. */
+function machLoad(it) {
+  const m = machineFor(setups, draft.gym, it.ex, today),
+    kg = m?.of === it.ex && m.at === today && wd === today && !it.sets.length && m.kg;
+  return `<div class="machload" ${kg ? '' : 'hidden'}>${kg ? `<button type="button" data-act="usekg" data-kg="${kg}">Use ${kg} kg</button><span class="small">${esc(m.why)}</span>` : ''}</div>`;
+}
 // local-first saving: every change is written to this phone, then synced to the database with retries
 const PK = 'tl-pending';
 function pend() {
@@ -995,12 +1051,14 @@ function syncUI() {
 addEventListener('online', () => {
   retryN = 0;
   flush();
+  photos.run();
   autoSoon();
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   checkDay();
   flush();
+  photos.run();
   autoSoon();
 });
 addEventListener('pageshow', () => checkDay());
@@ -1123,6 +1181,7 @@ $('#t-gym').addEventListener('click', (e) => {
   gym = b.textContent;
   ls('gym', gym);
   draft.gym = gym;
+  restamp();
   resetEnt();
   showPick = false;
   if (curSession()) save();
@@ -1197,6 +1256,7 @@ function logSet(el, i) {
     if (!draft.start) draft.start = s.t;
   } else delete s.t;
   it.sets.push(s);
+  stampMachine(it);
   e.kg = kg;
   if (wd === today) keepAwake();
   const pi = partner(i),
@@ -1256,25 +1316,26 @@ $('#t-list').addEventListener('click', (e) => {
     renderToday();
     return;
   }
-  if (act === 'mic') {
-    if (!dict) return;
-    if (micI === i) {
-      dict.stop().catch(() => {});
-      return;
-    }
-    micI = i;
-    toast('Listening. Say load then reps, like 54 for 6.');
-    dict.start().catch((e) => {
-      micI = null;
-      renderToday();
-      if (e?.code === 'not_granted') {
-        dict = null;
-        renderToday();
-        toast('Microphone not allowed. Type the set instead.');
-      } else if (e?.code !== 'stopped' && e?.code !== 'dismissed')
-        toast('Voice entry is not available right now.');
+  if (act === 'mic')
+    return hear({
+      key: 'set|' + i,
+      words: (t) => heard(i, t),
+      hint: 'Listening. Say load then reps, like 54 for 6.',
     });
-    renderToday();
+  if (act === 'snap') return pickPhotos(true, (files) => snapMachine(it.ex, files));
+  if (act === 'mach') {
+    machX = machX === it.ex ? null : it.ex;
+    paintMach();
+    return el.querySelector('[data-act=mach]')?.focus({ preventScroll: true });
+  }
+  if (act === 'machrm') return dropMachine(it.ex);
+  if (act === 'usekg') {
+    const en = entOf(it, i);
+    en.kg = +b.dataset.kg;
+    en.typed = true;
+    el.querySelector('[data-f=kg]').value = en.kg;
+    const pl = el.querySelector('.plates');
+    if (pl) pl.textContent = plateTxt(it.ex, en.kg);
     return;
   }
   if (act === 'edit') {
@@ -1449,14 +1510,13 @@ $('#t-list').addEventListener('change', (e) => {
   if (f === 'setup') {
     // Only the line on the card changes. A redraw here would swallow the tap that left the box.
     saveSetup(it, to);
-    const line = el.querySelector('.setl');
-    line.textContent = to.trim();
-    line.hidden = !to.trim();
+    showSetup(it);
   }
   if (f === 'swap' && to) swapTo(i, to);
   if (f === 'rename' && to) {
     snap();
     it.ex = to;
+    delete it.on;
     menuI = null;
     save(true);
     renderToday();
@@ -1512,15 +1572,326 @@ function splitSwap(it, i, to, n) {
 }
 function saveSetup(it, t) {
   t = t.trim();
-  const k = slug(draft.gym + '|' + it.ex);
-  if ((setups[k]?.t || '') === t) return;
-  setups[k] = { t, gym: draft.gym, ex: it.ex };
+  if (setupOf(it) !== t) putSetup(draft.gym, it.ex, { t });
+}
+/** His setup note on the card, changed in place. */
+function showSetup(it) {
+  const at = `#t-list [data-i="${draft.items.indexOf(it)}"] `,
+    line = $(at + '.setl'),
+    box = $(at + '[data-f=setup]');
+  if (!line) return;
+  line.textContent = setupOf(it);
+  line.hidden = !setupOf(it);
+  if (box && box !== document.activeElement) box.value = setupOf(it);
+}
+/** Change part of what is kept for a lift at a gym: his own words `t`, or the machine note `m`. */
+function putSetup(gym, ex, part) {
+  const k = slug(gym + '|' + ex),
+    d = { t: '', ...setups[k], gym, ex, ...part };
+  if (!d.m) delete d.m;
+  setups[k] = d;
   if (db)
     db.collection('setups')
       .doc(k)
-      .set(setups[k])
+      .set(d)
       .catch(() => banner('Setup note not saved'));
 }
+
+// ---------- photos of machines and for notes: read in the background, kept here until there is a connection ----------
+const photos = createLine({
+  read: readPhoto,
+  done: photoDone,
+  changed: paintPhotos,
+  // What was stored has to be in first, or it would arrive on top of the new note.
+  ready: () => standalone && !!sample && loaded && setupsIn && navigator.onLine !== false,
+  explain: photoErr,
+});
+const PHOTO_ERR = {
+  offline: 'No connection. Try again when you are online.',
+  refused: 'No answer came back for that photo.',
+  error: 'That photo could not be read. Try a closer or sharper one.',
+};
+function photoErr(e) {
+  return PHOTO_ERR[e?.code || 'error'] || coachErr(e);
+}
+const photoRow = (s) =>
+  `<div class="photorow small"><span role="status">${
+    s.st === 'fail'
+      ? esc(s.msg)
+      : s.st === 'read'
+        ? 'Claude is reading the photo. Keep logging.'
+        : 'Photo kept on this device. Claude reads it when there is a connection.'
+  }</span>${s.st === 'fail' ? `<button type="button" data-photo="again" data-id="${s.id}">Try again</button>` : ''}${s.st === 'read' ? '' : `<button type="button" data-photo="drop" data-id="${s.id}">Remove</button>`}</div>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-photo]');
+  if (b) photos[b.dataset.photo](b.dataset.id);
+});
+function paintPhotos() {
+  if (!draft) return;
+  paintMach();
+  $('#t-photos').innerHTML = noteRows();
+}
+const noteRows = () =>
+  photos
+    .find('note', (a) => a.id === draft.id)
+    .map(photoRow)
+    .join('');
+/** Put the machine notes on the cards as they are. No box is redrawn, and Log stays where it is. */
+function paintMach() {
+  if (view !== 'today' || !draft) return;
+  const log = () => $('#t-list .ex.next [data-act=log]')?.getBoundingClientRect().top,
+    was = log();
+  for (const el of document.querySelectorAll('#t-list :is(.mach, .machload)')) {
+    const it = draft.items[+el.closest('.ex').dataset.i],
+      t = document.createElement('template');
+    if (!it) continue;
+    t.innerHTML = el.className === 'mach' ? machLine(it) : machLoad(it);
+    // One that has not changed stays, with the tap that may be on it.
+    if (seenHere(it)) el.parentElement.querySelector(':scope > .swp')?.remove();
+    if (!el.isEqualNode(t.content.firstChild)) el.replaceWith(t.content);
+  }
+  const now = log();
+  if (was != null && now != null && now !== was) window.scrollBy({ top: now - was, behavior: 'instant' });
+}
+/** Photos he picked, sent off to be read. A photo that is no photo is said at once. */
+async function addPhotos(kind, about, files, edge) {
+  try {
+    const small = [];
+    for (const f of files.slice(0, 4)) small.push(await shrink(f, edge));
+    await photos.add(kind, about, small);
+  } catch (e) {
+    toast('That photo could not be opened. Try another one.');
+  }
+}
+// Small print on a machine is worth the larger picture.
+const snapMachine = (ex, files) => addPhotos('machine', { gym: draft.gym, ex }, files, 2000);
+const liftNames = () =>
+  [
+    ...new Set([
+      ...draft.items.map((x) => x.ex),
+      ...tpl.days.flatMap((d) => d.items.map((x) => x.ex)),
+      ...Object.keys(LIB),
+    ]),
+  ].filter((x) => !info(x).c);
+async function readPhoto({ kind, about, images, ...s }) {
+  const pics = { images: blobsOf({ images, ...s }), cache: false };
+  if (kind === 'note') {
+    const d = draft?.id === about.id ? draft : sessions[about.id] || {},
+      r = await sample(
+        noteTask({
+          day: about.day,
+          gym: d.gym || '',
+          lifts: (d.items || []).filter((i) => i.sets?.length || i.cardio).map((i) => i.ex),
+          note: d.note,
+        }),
+        forTask('read', pics),
+      );
+    return readNote(r?.text);
+  }
+  const { ex, gym } = about,
+    lifts = liftNames().filter((x) => x !== ex),
+    own = setups[slug(gym + '|' + ex)],
+    it = draft?.gym === gym ? draft.items.find((x) => x.ex === ex) : null,
+    c = it && cue(ex, planOf(it), lastPerf(ex, gym, draft.id)),
+    r = await sample(
+      machineTask({
+        ex,
+        gym,
+        lifts,
+        counts: kgLabel(info(ex)),
+        setup: own?.t,
+        next: c?.kg ? c.kg + ' kg' : '',
+        past: allSessions()
+          .filter((x) => x.items.some((i) => i.ex === ex && i.sets?.length))
+          .slice(-4)
+          .reverse()
+          .map((x) => sessLine({ ...x, day: '', note: '', items: x.items.filter((i) => i.ex === ex) })),
+        before: own?.m?.at === today ? `${own.m.name}. ${join(own.m.key, own.m.text)}` : '',
+      }),
+      forTask('read', { ...pics, web: true }),
+    );
+  return readMachine(r?.text, { ex, lifts });
+}
+function photoDone({ kind, about }, r) {
+  if (kind === 'note') {
+    paintPhotos();
+    if (!r) return toast('Nothing in that photo for the note.');
+    addToNote(about.id, r);
+    return toast('Added to the session note.', () => cutFromNote(about.id, r));
+  }
+  const { ex, gym } = about;
+  if (!r) {
+    paintPhotos();
+    return toast('No gym equipment found in that photo.');
+  }
+  const was = setups[slug(gym + '|' + ex)]?.m;
+  putSetup(gym, ex, { m: { at: today, ...r } });
+  restamp();
+  paintPhotos();
+  // On an open card the note itself says it, and a message would cover the load it suggests.
+  const i = draft?.gym === gym && view === 'today' ? draft.items.findIndex((x) => x.ex === ex) : -1;
+  if (!was && i >= 0 && $(`#t-list [data-i="${i}"] [data-act=mach]`)) return;
+  toast(`Noted for ${ex}: ${r.name}.`, () => {
+    putSetup(gym, ex, { m: was });
+    restamp();
+    paintMach();
+  });
+}
+/** Which machine the sets were done on goes with the session, because the note changes at the next gym. */
+function stampMachine(it) {
+  if (wd !== today || !setupsIn) return false;
+  const m = machineFor(setups, draft.gym, it.ex, today),
+    on = m && !m.old ? m.name : undefined;
+  if (it.on === on) return false;
+  if (on) it.on = on;
+  else delete it.on;
+  return true;
+}
+/** The note changed after sets were done: today's sets go with what it says now. */
+function restamp() {
+  if (draft?.items.filter((x) => x.sets?.length && stampMachine(x)).length) save(true);
+}
+/** Take the machine note off a lift. One that came with another lift's photo stays with that lift. */
+function dropMachine(ex) {
+  const m = machineFor(setups, draft.gym, ex, today),
+    from = m && setups[m.id];
+  if (!from) return;
+  const was = from.m;
+  putSetup(from.gym, from.ex, {
+    m: from.ex === ex ? undefined : { ...was, also: was.also.filter((x) => x !== ex) },
+  });
+  machX = null;
+  restamp();
+  paintMach();
+  toast('Machine note removed.', () => {
+    putSetup(from.gym, from.ex, { m: was });
+    restamp();
+    paintMach();
+  });
+}
+/** Change a session's note, also when another day is open by now. */
+function editNote(id, change) {
+  if (draft?.id === id) {
+    const box = $('#t-note'),
+      was = draft.note || '',
+      now = change(was);
+    draft.note = now;
+    keepTyped('note|' + id, now);
+    // Words at the end are added without moving the cursor of someone who is typing.
+    if (now.startsWith(was) && box.value === was)
+      box.setRangeText(now.slice(was.length), was.length, was.length, 'preserve');
+    else box.value = now;
+    if (curSession()) save(true);
+    return;
+  }
+  const s = sessions[id],
+    now = change(typedOf('note|' + id) ?? s?.note ?? '');
+  if (!s) return keepTyped('note|' + id, now);
+  const d = { ...structuredClone(s), note: now, saved: new Date().toISOString() };
+  delete d.id;
+  setPend({ ...pend(), [id]: d });
+  sessions[id] = { id, ...d };
+  keepTyped('note|' + id, null);
+  syncUI();
+  flush();
+}
+const addToNote = (id, text) => editNote(id, (was) => join(was, text));
+const cutFromNote = (id, text) =>
+  editNote(id, (was) => (was.endsWith(text) ? was.slice(0, -text.length).trimEnd() : was));
+
+place('setup', {
+  box: (b) => b.closest('.ex').querySelector('[data-f=setup]'),
+  words(t, b) {
+    const it = draft.items[+b.closest('.ex').dataset.i],
+      box = $(`#t-list [data-i="${b.closest('.ex').dataset.i}"] [data-f=setup]`);
+    if (!it) return;
+    saveSetup(it, join(box?.value ?? setupOf(it), t, ', '));
+    if (box) box.value = setupOf(it);
+    showSetup(it);
+  },
+  photos: (files, b) => snapMachine(draft.items[+b.closest('.ex').dataset.i].ex, files),
+});
+place('note', {
+  box: () => $('#t-note'),
+  words: (t) => addToNote(draft.id, t),
+  photos: (files) => addPhotos('note', { id: draft.id, day: draft.day }, files),
+});
+$('#t-noteadd').innerHTML = addBar('note', 'the session note');
+
+/**
+ * Numbers for the boxes of a form, read from photos or from what he said. Unlike the photos above, this
+ * waits for the answer, because he is looking at the boxes.
+ * @param {object} o
+ * @param {string} o.what
+ * @param {import('./domain/adding.js').Field[]} o.fields
+ * @param {File[]} [o.files]
+ * @param {string} [o.said]
+ * @param {boolean} [o.note]
+ * @param {(text:string)=>void} o.say
+ * @returns {Promise<{values:object, note:string}|null>} null when there was nothing to fill in, and it was said
+ */
+async function readBoxes({ what, fields, files = [], said = '', note = false, say }) {
+  say(files.length ? 'Reading the photo…' : 'Working out “' + said.slice(0, 60) + '”…');
+  try {
+    if (navigator.onLine === false) throw { code: 'offline' };
+    const images = [];
+    for (const f of files.slice(0, 4)) images.push(await shrink(f));
+    const r = await sample(
+        formTask({ what, fields, said, today, note }),
+        forTask('read', { images, cache: false }),
+      ),
+      got = readForm(r?.text, fields, today);
+    if (Object.keys(got.values).length || got.note) return got;
+    say(files.length ? 'No numbers for these boxes in that photo.' : 'No numbers heard for these boxes.');
+  } catch (e) {
+    say(files.length ? photoErr(e) : coachErr(e));
+  }
+  return null;
+}
+const CARDIO_BOXES = [
+  {
+    k: 'mode',
+    say: 'the machine or activity',
+    is: ['Bike', 'Run', 'Treadmill', 'Row', 'Elliptical', 'Stairs', 'Walk', 'Ski'],
+  },
+  { k: 'min', say: 'minutes in total', min: 1, max: 600 },
+  { k: 'hr', say: 'average heart rate', min: 50, max: 230 },
+];
+const HARD_BOXES = [
+  CARDIO_BOXES[0],
+  { k: 'rounds', say: 'hard rounds of 4 minutes done', min: 1, max: 10 },
+  { k: 'peak', say: 'highest heart rate', min: 80, max: 230 },
+  { k: 'rec', say: 'heart rate 1 minute after the last round', min: 50, max: 230 },
+];
+/** Fill in the cardio boxes. Nothing is logged until he taps Log. */
+async function fillCardio(b, o) {
+  const { id } = draft,
+    it = draft.items[+b.closest('.ex').dataset.i];
+  if (!it) return;
+  const k = cardioKey(it),
+    got = await readBoxes({
+      ...o,
+      what: 'his ' + it.ex + ' cardio session',
+      fields: it.ex === 'Norwegian 4x4' ? HARD_BOXES : CARDIO_BOXES,
+      say: (t) => toast(t),
+    });
+  if (!got) return;
+  keepTyped(k, { ...typedOf(k), ...got.values });
+  if (view === 'today' && draft?.id === id)
+    for (const [f, v] of Object.entries(got.values)) {
+      const box = $(`#t-list [data-i="${draft.items.findIndex((x) => x.ex === it.ex)}"] [data-f="${f}"]`);
+      if (box) box.value = v;
+    }
+  toast(
+    'Filled in: ' +
+      saidBack(got.values, { min: 'minutes', hr: 'heart rate', rec: '1 min after' }) +
+      '. Check it, then log.',
+  );
+}
+place('cardio', {
+  words: (t, b) => fillCardio(b, { said: t }),
+  photos: (files, b) => fillCardio(b, { files }),
+});
 $('#t-add').addEventListener('change', (e) => {
   const ex = e.target.value;
   if (!ex) return;
@@ -2595,11 +2966,8 @@ $('#pl-save').addEventListener('click', async () => {
 });
 
 // ---------- voice entry ----------
-let dict = null,
-  micI = null;
-function heard(text) {
-  const i = micI;
-  if (i == null || !draft?.items[i]) return;
+function heard(i, text) {
+  if (!draft?.items[i]) return;
   const it = draft.items[i],
     I = info(it.ex),
     p = parseSpoken(text, !!I.u),
@@ -2614,7 +2982,7 @@ function heard(text) {
     e.l = p.l;
     e.r = p.r;
   } else e.reps = p.reps;
-  dict.stop().catch(() => {});
+  stopHearing();
   renderToday();
   toast(
     'Heard ' +
@@ -2623,26 +2991,13 @@ function heard(text) {
       '. Tap Log to save.',
   );
 }
-use('dictation')
-  .then((d) => {
-    if (!d) return;
-    dict = d;
-    d.onFinal(({ text }) => {
-      if (text && text.trim()) heard(text);
-    });
-    d.onState(({ state }) => {
-      if (state === 'idle' && micI != null) {
-        micI = null;
-        if (view === 'today') renderToday();
-      }
-    });
-    if (view === 'today') renderToday();
-  })
-  .catch(() => {});
+startAdding({ use, say: (t) => toast(t) });
 
 // ---------- Coach: asks Claude with this log as context ----------
 let sample,
   cMsgs = [],
+  // Photos that go with the next question.
+  cPics = [],
   cCtx = '',
   cBusy = false,
   cAbort = null,
@@ -2662,6 +3017,7 @@ const sessLine = (s) =>
         i.ex +
         ' ' +
         (i.cardio ? cardioTxt(i.cardio) : i.sets.map(setTxt).join(', ')) +
+        (i.on ? ' (on ' + i.on + ')' : '') +
         (i.note ? ' [' + i.note + ']' : ''),
     )
     .join('; ') +
@@ -2720,6 +3076,12 @@ function coachCtx() {
         })
         .join('\n'),
   );
+  const gear = setupLines(setups);
+  if (gear.length)
+    L.push(
+      'Equipment, by lift and gym, from his setup notes and photos. Loads on different machines do not compare one to one: a counterweight, the angle of the path or a pulley changes what the number means.\n' +
+        gear.join('\n'),
+    );
   const from = add(m0, -35);
   L.push(
     'Sessions since ' +
@@ -2816,6 +3178,7 @@ const cTools = [
               (s.gym ? ' @' + s.gym : '') +
               ': ' +
               it.sets.map(setTxt).join(', ') +
+              (it.on ? ' (on ' + it.on + ')' : '') +
               (it.note ? ' [' + it.note + ']' : '')
             );
           }),
@@ -2900,8 +3263,10 @@ function renderCoach() {
     const d = document.createElement('div');
     d.className = m.role === 'user' ? 'cq' : 'ca' + (m.wait ? ' wait' : '');
     d.textContent = m.wait && !m.content ? 'Thinking…' : m.content;
+    if (m.pics) d.append(thumbs(m.pics));
     log.appendChild(d);
   }
+  $('#c-adds').hidden = !ok;
   $('#c-q').disabled = !ok;
   $('#c-ask').disabled = !ok || cBusy;
   $('#c-ask').textContent = cBusy ? 'Answering…' : 'Ask';
@@ -2960,12 +3325,63 @@ async function keepReview(week, text, { body, auto }) {
   if (db) await db.collection('reviews').doc(week).set(doc);
   return doc;
 }
+/** Photos beside a question, small. With `drop` each one can be tapped away. */
+function thumbs(pics, drop) {
+  const box = document.createElement('div');
+  box.className = 'thumbs';
+  pics.forEach((p, i) => {
+    const img = Object.assign(new Image(), { src: p.url, alt: 'Photo ' + (i + 1) });
+    if (!drop) return box.append(img);
+    const b = Object.assign(document.createElement('button'), { type: 'button' });
+    b.setAttribute('aria-label', 'Remove photo ' + (i + 1));
+    b.append(img);
+    b.addEventListener('click', () => drop(p));
+    box.append(b);
+  });
+  return box;
+}
+function setPics(list) {
+  cPics = list;
+  $('#c-pics').replaceChildren(
+    thumbs(cPics, (p) => {
+      URL.revokeObjectURL(p.url);
+      setPics(cPics.filter((x) => x !== p));
+    }),
+  );
+}
+place('coach', {
+  box: () => $('#c-q'),
+  words(t) {
+    $('#c-q').value = join($('#c-q').value, t);
+  },
+  async photos(files) {
+    const add = [];
+    try {
+      for (const f of files.slice(0, 4 - cPics.length)) {
+        const blob = await shrink(f);
+        add.push({ blob, url: URL.createObjectURL(blob) });
+      }
+    } catch (e) {
+      toast('That photo could not be opened. Try another one.');
+    }
+    if (files.length > 4 - cPics.length) toast('Up to 4 photos go with one question.');
+    setPics([...cPics, ...add]);
+  },
+});
+$('#c-adds').innerHTML = addBar('coach', 'your question');
 async function ask(q, rev) {
-  q = String(q || '').trim();
+  const pics = rev ? [] : cPics;
+  q = String(q || '').trim() || (pics.length ? 'What should I know about this?' : '');
   if (!q || cBusy || !sample) return;
   if (!cMsgs.length || rev) cCtx = coachCtx();
   if (rev) cMsgs = [];
-  cMsgs.push({ role: 'user', content: q, ...(rev ? { send: taskFor(rev) } : {}) });
+  cMsgs.push({
+    role: 'user',
+    content: q,
+    ...(rev ? { send: taskFor(rev) } : {}),
+    ...(pics.length ? { pics } : {}),
+  });
+  if (pics.length) setPics([]);
   const a = { role: 'assistant', content: '', wait: true };
   cMsgs.push(a);
   cBusy = true;
@@ -2982,6 +3398,7 @@ async function ask(q, rev) {
   const msgs = cMsgs.slice(0, -1).map((m, i) => ({
     role: m.role,
     content: i === 0 ? coachPrompt(cCtx, m.send || m.content) : m.send || m.content,
+    ...(m.pics ? { images: m.pics.map((p) => p.blob) } : {}),
   }));
   cAbort = new AbortController();
   const body = seesBody();
@@ -3020,6 +3437,7 @@ async function ask(q, rev) {
     cMsgs.splice(-2, 2);
     if (e?.name !== 'AbortError' && e?.code !== 'aborted') {
       if (!rev) $('#c-q').value = q;
+      if (pics.length) setPics(pics);
       $('#c-msg').textContent = coachErr(e);
     }
   }
@@ -3124,18 +3542,6 @@ Rules: one entry per exercise, in the order shown. If several images show the sa
 function impMsg(t, err) {
   imp = { st: err ? 'err' : 'read', msg: t };
   renderImp();
-}
-async function shrink(f) {
-  const bm = await createImageBitmap(f),
-    k = Math.min(1, 1568 / Math.max(bm.width, bm.height)),
-    c = document.createElement('canvas');
-  c.width = Math.round(bm.width * k);
-  c.height = Math.round(bm.height * k);
-  c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
-  bm.close?.();
-  return new Promise((res, rej) =>
-    c.toBlob((b) => (b ? res(b) : rej(new Error('image'))), 'image/jpeg', 0.88),
-  );
 }
 function known() {
   const f = {};
@@ -3386,6 +3792,8 @@ function loadSample() {
   return use('sample')
     .then((sm) => {
       sample = sm || null;
+      canRead(standalone && sample);
+      if (sample) photos.run();
       $('#t-impwrap').hidden = !sample;
       $('#c-msg').textContent = '';
       if (view === 'coach') renderCoach();
@@ -3393,10 +3801,15 @@ function loadSample() {
     })
     .catch(() => {
       sample = null;
+      canRead(false);
       if (view === 'coach') renderCoach();
     });
 }
 loadSample();
+if (standalone)
+  use('kept')
+    .then((k) => photos.open(k))
+    .catch(() => {});
 
 $('#v-src').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -3404,6 +3817,26 @@ $('#v-src').addEventListener('click', (e) => {
   vSrc = b.textContent;
   renderCardio();
 });
+const VO2_BOXES = [
+  { k: 'v', say: 'VO2 max in ml/kg/min', min: 15, max: 90, dp: 1 },
+  { k: 'date', say: 'the date of the reading', is: 'date' },
+  { k: 'src', say: 'where the number comes from', is: VSRC },
+];
+async function fillVo2(o) {
+  const say = (t) => ($('#v-msg').textContent = t),
+    got = await readBoxes({ ...o, what: 'a VO2 max reading', fields: VO2_BOXES, say });
+  if (!got) return;
+  const { v, date, src } = got.values;
+  if (src) {
+    vSrc = src;
+    renderCardio();
+  }
+  if (v != null) $('#v-val').value = v;
+  if (date) $('#v-date').value = date;
+  say('Filled in. Check it, then tap Add.');
+}
+place('vo2', { words: (t) => fillVo2({ said: t }), photos: (files) => fillVo2({ files }) });
+$('#v-adds').innerHTML = addBar('vo2', 'the reading');
 $('#v-add').addEventListener('click', () => {
   const v = num($('#v-val').value),
     d = $('#v-date').value || today,
@@ -3586,6 +4019,9 @@ loadHistory()
         return n < 2 ? n : null;
       },
       isOn: () => view === 'body',
+      read: readBoxes,
+      canRead: () => !!sample,
+      toast,
       fail,
     });
   db.collection('sessions').onSnapshot((s) => {
@@ -3598,6 +4034,7 @@ loadHistory()
       loaded = true;
       clearTimeout(timer);
       banner('');
+      photos.run();
     }
     if (!saving && !again && draft && sessions[draft.id] && !P[draft.id]) draft = opened(sessions[draft.id]);
     // Reopened after midnight in the middle of a session: go back to the day it belongs to.
@@ -3634,7 +4071,13 @@ loadHistory()
     const o = {};
     for (const d of s.docs) o[d.id] = d.data();
     setups = o;
-    if (!busy()) render();
+    setupsIn = true;
+    // In place: saving a setup note comes through here too, while the tap that left its box is still going on.
+    if (view === 'today' && draft) {
+      draft.items.forEach(showSetup);
+      paintMach();
+    }
+    photos.run();
   }, fail);
   db.doc('config/main').onSnapshot((s) => {
     if (s.exists) {

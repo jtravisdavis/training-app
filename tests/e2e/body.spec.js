@@ -116,10 +116,10 @@ test('a DEXA and new targets typed on the phone reach the repository', async ({ 
   await df.locator('[name=w]').fill('89.4');
   await df.locator('[name=fat]').fill('40');
   await df.locator('[name=ffm]').fill('68.4');
-  await df.locator('button').click();
+  await df.locator('[type=submit]').click();
   await expect(page.locator('#bd-dmsg')).toContainText('add up');
   await df.locator('[name=fat]').fill('21');
-  await df.locator('button').click();
+  await df.locator('[type=submit]').click();
   await expect(page.locator('#bd-dmsg')).toContainText('Added');
   await expect(page.locator('#bd-dexa li')).toHaveCount(2);
   await fold(page, '#bd-tg');
