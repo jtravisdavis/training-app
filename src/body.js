@@ -11,6 +11,8 @@
 import { esc, ymd, pd, add, short, dated, weekday, signed, num, LB } from './domain/util.js';
 import { createBody, inRange, isProblem, rangeOf } from './domain/body.js';
 import { bodyLines } from './domain/review.js';
+import { join, saidBack } from './domain/adding.js';
+import { addBar, place } from './adding.js';
 
 const $ = (s) => document.querySelector(s);
 const f1 = (v, dp = 1) => (v == null || !isFinite(v) ? '–' : Number(v).toFixed(dp));
@@ -387,6 +389,81 @@ async function saveDay(done = false) {
   }
 }
 
+// ---------- filling the boxes in from a photo or from what he said ----------
+const DAY_BOXES = [
+  { k: 'w', say: 'body weight in kg, one decimal, also from a scan sheet', min: 30, max: 250, dp: 1 },
+  { k: 'steps', say: 'steps that day', min: 0, max: 99999 },
+  { k: 'sleep', say: 'hours slept', min: 0, max: 24, dp: 1 },
+  { k: 'waist', say: 'waist in cm', min: 40, max: 200, dp: 1 },
+  { k: 'cardio', say: 'minutes of cardio', min: 0, max: 600 },
+];
+const DAY_NAMES = { w: 'weight', cardio: 'cardio min', note: 'note' };
+/** Put values in the boxes of the day on screen and save them, with one way back. */
+function fillDay(values, note) {
+  const f = $('#bd-f').elements,
+    d = date,
+    all = { ...values, ...(note ? { note: join(f.note.value, note) } : {}) },
+    was = Object.fromEntries(Object.keys(all).map((k) => [k, f[k].value])),
+    put = (o) => {
+      for (const [k, v] of Object.entries(o)) {
+        f[k].value = v;
+        touched.add(k);
+      }
+      return saveDay(true);
+    };
+  put(all);
+  ctx.toast('Filled in ' + saidBack({ ...values, ...(note ? { note } : {}) }, DAY_NAMES) + '.', () => {
+    if (date === d) put(was);
+  });
+}
+async function readDay(o) {
+  const d = date,
+    say = (t) => ($('#bd-msg').textContent = t),
+    got = await ctx.read({ ...o, what: 'his day on ' + d, fields: DAY_BOXES, note: true, say });
+  if (!got) return;
+  // He moved to another day while it was being read.
+  if (date !== d) return ctx.toast(`Not filled in: that was for ${short(d)}. Open that day and try again.`);
+  say('');
+  fillDay(got.values, got.note);
+}
+const DEXA_BOXES = [
+  { k: 'date', say: 'the date of the scan', is: 'date' },
+  { k: 'w', say: 'total body mass in kg', min: 30, max: 250, dp: 2 },
+  { k: 'fat', say: 'total fat mass in kg', min: 1, max: 150, dp: 2 },
+  {
+    k: 'ffm',
+    say: 'fat-free mass in kg, which is lean mass plus bone mineral content',
+    min: 20,
+    max: 150,
+    dp: 2,
+  },
+];
+async function readDexa(o) {
+  const say = (t) => ($('#bd-dmsg').textContent = t),
+    got = await ctx.read({ ...o, what: 'a DEXA body composition scan', fields: DEXA_BOXES, say });
+  if (!got) return;
+  for (const [k, v] of Object.entries(got.values)) $('#bd-df').elements[k].value = v;
+  say('Filled in. Check the numbers, then tap Add DEXA.');
+}
+function wireAdding() {
+  place('body', {
+    box: () => {
+      $('#bd-f details').open = true;
+      return $('#bd-f').elements.note;
+    },
+    // Without a key the words still make a note.
+    words: (t) => (ctx.canRead() ? readDay({ said: t }) : fillDay({}, t)),
+    photos: (files) => readDay({ files }),
+  });
+  place('dexa', { words: (t) => readDexa({ said: t }), photos: (files) => readDexa({ files }) });
+  $('#bd-adds').innerHTML = addBar(
+    'body',
+    'the numbers and notes for this day',
+    'What you add here goes to Claude to read',
+  );
+  $('#bd-dadds').innerHTML = addBar('dexa', 'the scan');
+}
+
 async function addDexa(e) {
   e.preventDefault();
   const f = e.target.elements,
@@ -474,6 +551,9 @@ export async function restoreBody(store, b) {
  * @param {() => boolean} c.leanLoss       two anchor lifts are down more than 5%
  * @param {(monday:string) => number|null} c.belowFloor  sessions that week when under the floor, else null
  * @param {() => boolean} c.isOn           the Body tab is on screen
+ * @param {(o:object) => Promise<{values:object, note:string}|null>} c.read  boxes from a photo or from words
+ * @param {() => boolean} c.canRead        there is a key to read them with
+ * @param {(text:string, undo?:() => void) => void} c.toast
  * @param {(e:any) => void} c.fail
  */
 export function startBody(store, c) {
@@ -520,6 +600,7 @@ export function startBody(store, c) {
     redraw();
   }, c.fail);
 
+  wireAdding();
   $('#bd-prev').addEventListener('click', () => go(add(date, -1)));
   $('#bd-next').addEventListener('click', () => go(add(date, 1)));
   $('#bd-weeks').addEventListener('click', (e) => {

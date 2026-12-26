@@ -5,15 +5,19 @@
 // on this device only and requests go straight from the browser to the Anthropic API.
 //
 // `createSample()` returns a function with the same contract the hosted version gives the app:
-//   sample(input, { onText, signal, tools, images, task }) -> { text, truncated }
+//   sample(input, { onText, signal, tools, images, task, web }) -> { text, truncated }
 //   sample.limits() -> { images }
 // and it rejects with { code } where code is one of: bad_key, rate_limited, offline, billing, busy,
-// refused, aborted, error. `task` is only read here: the hosted version picks its own model.
+// refused, aborted, error. `task` is only read here: the hosted version picks its own model. So is `web`,
+// which lets Claude look something up online, and `images` on a message, for photos later in a conversation.
 
 const KEY = 'tl-ai';
 const USE = 'tl-aiuse';
 const MAX_TURNS = 6;
 const MAX_IMAGES = 4;
+/** Searches one question may use, and what each costs in US dollars. Checked 26 Dec 2026. */
+const MAX_SEARCHES = 2;
+const SEARCH_PRICE = 0.01;
 
 /** Which model does which job, how hard it thinks, and the longest answer (its thinking counts too). */
 export const TASKS = {
@@ -21,6 +25,8 @@ export const TASKS = {
   ask: { model: 'claude-opus-5-6', effort: 'medium', max: 16000 },
   photos: { model: 'claude-opus-5-6', effort: 'medium', max: 16000 },
   explain: { model: 'claude-opus-5-6', effort: 'low', max: 8000 },
+  // A photo or a sentence he added somewhere, turned into a note or into numbers in the boxes.
+  read: { model: 'claude-opus-5-6', effort: 'medium', max: 16000 },
 };
 /**
  * The model every job used before. The newer ones need an account that keeps requests for 30 days, and any
@@ -59,7 +65,8 @@ export function costOf(model, usage, asked = SAFE.model) {
       n('output_tokens') * p[1] +
       n('cache_read_input_tokens') * p[2] +
       n('cache_creation_input_tokens') * p[3]) /
-    1e6
+      1e6 +
+    (Number(usage?.server_tool_use?.web_search_requests) || 0) * SEARCH_PRICE
   );
 }
 
@@ -92,10 +99,7 @@ async function blobToBase64(blob) {
   return btoa(bin);
 }
 
-/** The app's messages (plain strings) as API messages, with any images attached to the first one. */
-export async function toApiMessages(input, images = []) {
-  const list = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
-  const out = list.map((m) => ({ role: m.role, content: [{ type: 'text', text: String(m.content) }] }));
+async function imageBlocks(images) {
   const blocks = [];
   for (const img of images.slice(0, MAX_IMAGES)) {
     blocks.push({
@@ -103,7 +107,23 @@ export async function toApiMessages(input, images = []) {
       source: { type: 'base64', media_type: img.type || 'image/jpeg', data: await blobToBase64(img) },
     });
   }
-  if (blocks.length) out[0].content = [...blocks, ...out[0].content];
+  return blocks;
+}
+
+/**
+ * The app's messages (plain strings) as API messages. Photos stand before the words they came with: `images`
+ * with the first message, and a message's own `images` with that message.
+ */
+export async function toApiMessages(input, images = []) {
+  const list = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
+  const out = [];
+  for (const [i, m] of list.entries()) {
+    const pics = [...(i === 0 ? images : []), ...(m.images || [])];
+    out.push({
+      role: m.role,
+      content: [...(await imageBlocks(pics)), { type: 'text', text: String(m.content) }],
+    });
+  }
   return out;
 }
 
@@ -159,7 +179,7 @@ export function createSample({ getKey = coachKey, makeClient, storage = globalTh
   };
 
   /** One whole answer from one model, tool calls included. `seen.turns` counts the replies that came back. */
-  async function run(client, use, task, first, { onText, signal, tools }, seen) {
+  async function run(client, use, task, first, { onText, signal, tools, web }, seen) {
     const messages = [...first];
     const apiTools = tools.map((t) => ({
       name: t.name,
@@ -167,7 +187,9 @@ export function createSample({ getKey = coachKey, makeClient, storage = globalTh
       input_schema: t.inputSchema,
       eager_input_streaming: true,
     }));
-    let done = '';
+    if (web) apiTools.push({ type: 'web_search_20260318', name: 'web_search', max_uses: MAX_SEARCHES });
+    let done = '',
+      container;
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       const stream = client.beta.messages.stream(
         {
@@ -181,6 +203,7 @@ export function createSample({ getKey = coachKey, makeClient, storage = globalTh
           messages,
           // Looking something up sends the whole conversation again: read the part already sent from the cache.
           ...(apiTools.length ? { tools: apiTools, cache_control: { type: 'ephemeral' } } : {}),
+          ...(container ? { container } : {}),
         },
         { signal },
       );
@@ -200,6 +223,12 @@ export function createSample({ getKey = coachKey, makeClient, storage = globalTh
       done += text;
       if (msg.stop_reason === 'refusal') throw { code: 'refused' };
       if (msg.stop_reason === 'max_tokens') return { text: done, truncated: true };
+      if (msg.container?.id) container = msg.container.id;
+      if (msg.stop_reason === 'pause_turn') {
+        // A search can stop half-way. Sent back as it is, it goes on from there.
+        messages.push({ role: 'assistant', content: msg.content });
+        continue;
+      }
       if (msg.stop_reason !== 'tool_use') return { text: done, truncated: false };
 
       // Keep the whole assistant turn (thinking included) and answer every tool call in one message.
@@ -232,7 +261,7 @@ export function createSample({ getKey = coachKey, makeClient, storage = globalTh
     return { text: done.trim(), truncated: true };
   }
 
-  async function sample(input, { onText, signal, tools = [], images = [], task = 'ask' } = {}) {
+  async function sample(input, { onText, signal, tools = [], images = [], task = 'ask', web = false } = {}) {
     try {
       const client = await makeClient(getKey());
       const first = await toApiMessages(input, images);
@@ -240,9 +269,17 @@ export function createSample({ getKey = coachKey, makeClient, storage = globalTh
       const opts = { onText, signal, tools };
       const seen = { turns: 0 };
       try {
-        return await run(client, best, task, first, opts, seen);
+        return await run(client, best, task, first, { ...opts, web }, seen);
       } catch (e) {
         if (!useSafe(e, seen.turns)) throw e;
+        // Searching can be switched off for an account. That is no reason to leave the better model.
+        if (web && toCode(e) !== 'busy') {
+          try {
+            return await run(client, best, task, first, opts, seen);
+          } catch (e2) {
+            if (!useSafe(e2, seen.turns)) throw e2;
+          }
+        }
       }
       // The whole question again: the older model cannot read what the newer one was thinking.
       onText?.({ text: '' });

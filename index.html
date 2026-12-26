@@ -106,6 +106,8 @@
               placeholder="Sleep, energy, pain, anything odd"
             ></textarea>
           </label>
+          <div id="t-noteadd"></div>
+          <div id="t-photos"></div>
           <div class="fin" id="t-fin" role="status" hidden></div>
           <div class="row">
             <button class="primary" id="t-finish" style="flex: 1">Finish session</button
@@ -244,6 +246,7 @@
               </div>
             </details>
             <button class="primary bsave" type="submit" id="bd-save">Save</button>
+            <div id="bd-adds"></div>
           </form>
         </div>
         <div class="card bck" id="bd-ck" hidden></div>
@@ -289,6 +292,7 @@
                       <label>Weight kg<input name="w" inputmode="decimal" /></label>
                       <label>Fat kg<input name="fat" inputmode="decimal" /></label>
                       <label>Fat-free kg<input name="ffm" inputmode="decimal" /></label>
+                      <div id="bd-dadds" class="read" style="grid-column: 1/-1"></div>
                       <button type="submit" style="grid-column: 1/-1">Add DEXA</button>
                       <span class="small" id="bd-dmsg" role="status" style="grid-column: 1/-1"></span>
                     </form>
@@ -404,6 +408,7 @@
                     <div class="chips" id="v-src" role="group" aria-label="Source"></div>
                     <button type="button" class="primary" id="v-add">Add</button>
                   </div>
+                  <div id="v-adds" class="read"></div>
                   <span class="small warn" id="v-msg" role="status"></span>
                   <ul class="hist" id="v-list"></ul>
                   <p class="small" style="margin: 8px 0 0">
@@ -452,6 +457,8 @@
             ></textarea
             ><button type="button" id="c-ask">Ask</button>
           </div>
+          <div id="c-pics"></div>
+          <div id="c-adds"></div>
           <p class="small" id="c-msg" role="status"></p>
           <div class="clog" id="c-log" aria-live="polite"></div>
           <button type="button" class="link" id="c-clear">Clear answers</button>
@@ -590,9 +597,10 @@
                 </summary>
                 <div>
                   <p class="small" style="margin: 0 0 10px">
-                    Optional. The Coach tab, weekly reviews and photo import ask Claude, which outside the
-                    Claude app needs your own Anthropic API key (console.anthropic.com, billed per question).
-                    The key stays on this device and questions go straight to Anthropic.
+                    Optional. The Coach tab, weekly reviews, photo import and the camera buttons beside a lift
+                    or a box ask Claude, which outside the Claude app needs your own Anthropic API key
+                    (console.anthropic.com, billed per question). The key stays on this device. Questions,
+                    photos and spoken numbers go straight to Anthropic.
                   </p>
                   <label class="small"
                     >API key<input

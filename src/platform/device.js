@@ -26,49 +26,92 @@ export function createDownloads() {
   };
 }
 
-export function createDictation() {
+/** How long the browser may say nothing at all while it listens. It ends by itself long before this. */
+const QUIET_MS = 12_000;
+/** How long it may take to end once it was asked to. */
+const STOP_MS = 1500;
+
+/**
+ * Speech to text from the browser. `start({ long })` listens until a pause; `long` is for a sentence or two
+ * instead of one set. The last state says `silent` when the browser was listening and never reported
+ * anything, not even an end: installed on an iPhone it can do that (WebKit bug 321436).
+ */
+export function createDictation({ quiet = QUIET_MS, stopping = STOP_MS } = {}) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return null;
   const finals = new Set();
   const states = new Set();
   let rec = null;
-  const emit = (state) => states.forEach((cb) => cb({ state }));
+  let finish = null;
+  const emit = (state, more) => states.forEach((cb) => cb({ state, ...more }));
   return {
     onFinal: (cb) => finals.add(cb),
     onState: (cb) => states.add(cb),
-    start() {
+    start({ long = false } = {}) {
       return new Promise((resolve, reject) => {
         try {
           rec?.abort();
         } catch {
           /* nothing was listening */
         }
-        let started = false;
+        finish?.();
+        let started = false,
+          over = false,
+          tail = '',
+          timer;
         const r = (rec = new SR());
+        const end = (silent) => {
+          if (over) return;
+          over = true;
+          clearTimeout(timer);
+          if (rec === r) rec = finish = null;
+          // Safari can end without calling its last words final.
+          if (tail) finals.forEach((cb) => cb({ text: tail }));
+          emit('idle', silent && !tail ? { silent: true } : {});
+          if (!started) reject({ code: 'unavailable' });
+        };
+        const giveUp = () => {
+          end(true);
+          try {
+            r.abort();
+          } catch {
+            /* it had stopped after all */
+          }
+        };
+        const wait = (ms) => {
+          clearTimeout(timer);
+          if (!over) timer = setTimeout(giveUp, ms);
+        };
+        finish = () => end(false);
         r.lang = 'en-US';
-        r.interimResults = false;
+        r.interimResults = long;
         r.maxAlternatives = 1;
         r.continuous = false;
         r.onstart = () => {
           started = true;
+          wait(quiet);
           emit('listening');
           resolve();
         };
         r.onresult = (e) => {
+          if (over) return;
+          wait(quiet);
           for (let i = e.resultIndex; i < e.results.length; i++) {
             if (e.results[i].isFinal) finals.forEach((cb) => cb({ text: e.results[i][0].transcript }));
           }
+          tail = [...e.results]
+            .filter((x) => !x.isFinal)
+            .map((x) => x[0].transcript)
+            .join(' ')
+            .trim();
         };
         r.onerror = (e) => {
           const denied = e.error === 'not-allowed' || e.error === 'service-not-allowed';
           if (!started)
             reject({ code: denied ? 'not_granted' : e.error === 'aborted' ? 'stopped' : 'unavailable' });
         };
-        r.onend = () => {
-          if (rec === r) rec = null;
-          emit('idle');
-          if (!started) reject({ code: 'unavailable' });
-        };
+        r.onend = () => end(false);
+        r.stopSoon = () => wait(stopping);
         try {
           r.start();
         } catch {
@@ -79,6 +122,7 @@ export function createDictation() {
     async stop() {
       try {
         rec?.stop();
+        rec?.stopSoon();
       } catch {
         /* already stopped */
       }

@@ -321,3 +321,48 @@ describe('backup status wording', () => {
     expect(v.line).toMatch(/^Backed up at .* · a\/b$/);
   });
 });
+
+describe('photos and searches', () => {
+  const photo = () => new Blob(['x'], { type: 'image/jpeg' });
+  const kinds = (m) => m.content.map((c) => c.type);
+
+  it('sends a photo with the message it was added to', async () => {
+    const m = await toApiMessages([
+      { role: 'user', content: 'First' },
+      { role: 'assistant', content: 'Yes.' },
+      { role: 'user', content: 'And this?', images: [photo(), photo()] },
+    ]);
+    expect(m.map(kinds)).toEqual([['text'], ['text'], ['image', 'image', 'text']]);
+  });
+
+  it('goes on after a search that stopped half-way, and counts what the search cost', async () => {
+    const half = [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'x' } }],
+      client = fakeClient([
+        { stop_reason: 'pause_turn', content: half, container: { id: 'box' } },
+        says('{"machine":"A"}'),
+      ]);
+    const r = await sampleWith(client)('Q', { task: 'read', web: true });
+    expect(r.text).toBe('{"machine":"A"}');
+    expect(client.requests[0].tools).toMatchObject([{ name: 'web_search', max_uses: 2 }]);
+    expect(client.requests[1].messages.at(-1)).toEqual({ role: 'assistant', content: half });
+    expect(client.requests[1].container).toBe('box');
+    const u = { input_tokens: 0, output_tokens: 0 };
+    expect(costOf(TASKS.read.model, { ...u, server_tool_use: { web_search_requests: 2 } })).toBeCloseTo(0.02);
+  });
+
+  it('asks again without searching when the account does not allow it', async () => {
+    const client = fakeClient([apiError(400), says('Fine.')]);
+    expect((await sampleWith(client)('Q', { task: 'read', web: true })).text).toBe('Fine.');
+    expect(client.requests.map((r) => [r.model, !!r.tools])).toEqual([
+      [TASKS.read.model, true],
+      [TASKS.read.model, false],
+    ]);
+  });
+
+  it('still falls back to the older model after that', async () => {
+    const client = fakeClient([apiError(400), apiError(400), says('Fine.')]);
+    expect((await sampleWith(client)('Q', { task: 'read', web: true })).text).toBe('Fine.');
+    expect(client.requests.at(-1).model).toBe(SAFE.model);
+    expect(client.requests.at(-1).tools).toBeUndefined();
+  });
+});

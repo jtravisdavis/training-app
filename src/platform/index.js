@@ -41,6 +41,9 @@ export async function use(name) {
       return b.tts;
     case 'sample':
       return createSample();
+    case 'kept':
+      // Photos that wait for a connection. They stay on this device and are never uploaded with the log.
+      return { get: () => b.store.kv.get('photos'), set: (v) => b.store.kv.set('photos', v) };
     default:
       return null;
   }

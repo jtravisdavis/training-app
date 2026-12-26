@@ -1804,17 +1804,124 @@ details summary {
   overflow-wrap: anywhere;
   font-size: 15px;
 }
+/* The microphone, camera and photo buttons beside a box. Each shows only where it can work. */
+.adds {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.adds button {
+  flex: none;
+  width: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.card.stack .adds,
+.menu .adds {
+  margin-top: 0;
+}
+html:not(.can-hear) [data-mic],
+html:not(.can-read) .photo,
+html:not(.can-read) .read,
+html:not(.can-read) [data-add='cardio'],
+html:not(.can-read) .adds .small,
+html:not(.can-hear, .can-read) .adds {
+  display: none;
+}
+[data-mic][aria-pressed='true'] {
+  border-color: var(--red);
+  color: var(--red);
+  box-shadow: 0 0 0 2px var(--red);
+}
+.more.photo {
+  width: 44px;
+  display: grid;
+  place-items: center;
+}
+/* What Claude noted about the machine: one line, open for the rest. */
+.mach {
+  margin-top: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.mach > .arrow {
+  width: 100%;
+  justify-content: space-between;
+  padding: 6px 0 6px 8px;
+  border: 0;
+  border-left: 3px solid var(--blue);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+.mach p {
+  margin: 4px 0 8px;
+}
+.machload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.machload button {
+  flex: none;
+  font-weight: 600;
+}
+.photorow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.photorow span {
+  flex: 1;
+}
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.thumbs:empty {
+  display: none;
+}
+#c-pics .thumbs {
+  margin-top: 8px;
+}
+.thumbs button {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.thumbs button::after {
+  content: '✕';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+}
+.thumbs img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+}
+.cq .thumbs {
+  margin-top: 6px;
+}
 .entry .mic {
   flex: none;
   width: 54px;
   padding: 0;
   display: grid;
   place-items: center;
-}
-.entry .mic[aria-pressed='true'] {
-  border-color: var(--red);
-  color: var(--red);
-  box-shadow: 0 0 0 2px var(--red);
 }
 @media (max-width: 400px) {
   /* Seven full-size targets in a row need the card's own side padding. */
